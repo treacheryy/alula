@@ -1,13 +1,13 @@
-import { MODULES, SOURCES } from '../sources/index.ts'
-import { listen } from './api.ts'
+import { SOURCES } from '../sources/index.ts'
 import { step, type Box } from './arrange.ts'
 import { attempt, hooks, host, report, toast } from './host.svelte.ts'
-import { isOff, trigger } from './hotkeys.ts'
+import { trigger } from './hotkeys.ts'
 import { play } from './motion.ts'
+import { shown } from './present.ts'
 import { match, remember } from './rank.ts'
 import { filtered, fire, scriptSources, tidy } from './scripts.svelte.ts'
 import { cfg } from './settings.svelte.ts'
-import type { Action, Item, Outcome, Page, Source } from './types.ts'
+import type { Action, Grid, Item, Outcome, Page, Source } from './types.ts'
 
 /** `query` is put back when this closes. */
 type Level = { title: string; query: string; items?: Item[]; page?: Page }
@@ -37,9 +37,7 @@ class Session {
   level = $derived(this.levels.at(-1))
   sources: Record<string, Source> = $derived.by(() => {
     const all = { ...SOURCES }
-    for (const id of cfg.now.modules) if (id in MODULES) all[id] = MODULES[id]
-    // Inherited, because spreading would freeze the getters.
-    for (const [id, own] of Object.entries(scriptSources.now)) all[id] = Object.assign(Object.create(all[id] ?? { id, name: id, symbol: 'extension' }), own)
+    for (const [id, own] of Object.entries(scriptSources.now)) all[id] = { ...(all[id] ?? { id, name: id, symbol: 'extension' }), ...own }
     return all
   })
   source = $derived.by(() => {
@@ -49,8 +47,21 @@ class Session {
   })
   /** Query without the prefix. */
   text = $derived(host.ask ? '' : host.query.slice(this.source.id === 'search' ? 0 : cfg.now.prefixes[this.source.id].length).trim())
+  /** Counts alula.refresh() calls. What a source works out is worked out again. */
+  stamp = $state(0)
   /** Empty if the layout has no tabs. */
-  tabs = $derived(!this.level && this.shows('tabs') ? (this.source.tabs ?? []) : [])
+  tabs = $derived.by(() => {
+    void this.stamp
+    const { tabs = [] } = this.source
+    return this.level || !this.shows('tabs') ? [] : typeof tabs === 'function' ? tabs(this.text) : tabs
+  })
+  note = $derived.by(() => {
+    void this.stamp
+    const { note } = this.source
+    return typeof note === 'function' ? note(this.text) : note
+  })
+  /** Sources with a button in the bar. */
+  views = $derived([...new Set([...cfg.now.views, ...Object.keys(this.sources).filter((id) => this.sources[id].button)])].filter((id) => id in this.sources))
 
   /** The lit one. A tab can go away while it's picked. */
   shownTab = $derived(this.tabs.some((t) => t.id === this.tab) ? this.tab : '')
@@ -69,9 +80,11 @@ class Session {
   index = $derived(Math.max(0, this.items.findIndex((i) => i.id === this.picked)))
   current = $derived(this.items[this.index] as Item | undefined)
   actions = $derived(this.current?.actions ?? [])
-  grid = $derived(!this.level?.page && (this.level?.items ?? this.items).length > 0 && cfg.now.grids.includes(this.source.id))
+  grid = $derived(!this.level?.page && (this.level?.items ?? this.items).length > 0 && !!this.source.grid)
   /** Size of a grid that sets its own. */
-  wide = $derived(cfg.now.grids.includes(this.source.id) ? this.source.grid : undefined)
+  wide: Grid | undefined = $derived(typeof this.source.grid === 'object' ? this.source.grid : undefined)
+  /** Its first items aren't in yet. */
+  waiting = $derived(!this.level && !!this.source.load && this.source.id !== 'search' && this.late.for !== this.source.id)
   idle = $derived(!this.level && !this.text && this.source.id === 'search' && !host.ask)
 
   #turn = 0
@@ -111,13 +124,16 @@ class Session {
     $effect(() => {
       if (!host.open) this.levels = []
     })
-    $effect(() => {
-      const off = listen('clip', () => this.source.id === 'clipboard' && void this.load())
-      return () => void off.then((f) => f())
-    })
+    $effect(() => fire('source', this.source.id))
     hooks.present = (out, title) => this.present(out, title)
     hooks.back = () => this.back()
     hooks.go = (id) => this.go(id)
+    hooks.refresh = (id) => {
+      if (id && id !== this.source.id) return
+      this.stamp++
+      void this.load()
+    }
+    hooks.state = () => ({ source: this.source.id, item: this.current, sources: this.sources })
   }
 
   select(i: number) {
@@ -142,8 +158,9 @@ class Session {
     if (!(await attempt(async () => (out = await action.run())))) return
     if (!item.fleeting && action === item.actions[0]) remember(item.id, this.level ? '' : this.text)
     fire('run', item)
-    if (typeof out === 'object' && out !== null) return void attempt(() => this.present(out as Item[], item.title))
-    if (typeof out === 'string') toast(out)
+    const result: Outcome = out
+    if (shown(result)) return void attempt(() => this.present(result, item.title))
+    if (typeof result === 'string') toast(result)
     else if (!action.stay) return hooks.close()
     // The item may be gone, after deleting a clip for example.
     await this.load()
@@ -173,9 +190,9 @@ class Session {
   }
 
   go(id: string) {
-    if (!(id in this.sources)) return toast(`${id} is not turned on in config.js`)
+    if (!(id in this.sources)) return toast(`There is no source "${id}"`)
     const prefix = id === 'search' ? '' : cfg.now.prefixes[id]
-    if (prefix === undefined) return toast(`${id} has no prefix in config.js`)
+    if (prefix === undefined) return toast(`The source "${id}" has no prefix`)
     this.levels = []
     host.query = this.source.id === id && id !== 'search' ? '' : prefix
   }
@@ -190,7 +207,6 @@ class Session {
     if (name === 'back') return this.back() || (hooks.close(), true)
     if (name === 'close') return hooks.close(), true
     if (name in this.sources) return this.go(name), true
-    if (isOff(name, this.sources)) return false
     if (!COMMANDS.includes(name)) return void attempt(() => trigger(name)), true
     if (name === 'nextTab' || name === 'previousTab') {
       if (!tabs.length) return false

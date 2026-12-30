@@ -14,14 +14,12 @@ export type Moment = { duration: number; stagger: number; curve: Curve; tracks: 
 export const MOMENTS = ['open', 'close', 'list', 'view', 'select', 'press'] as const
 
 export type MomentName = (typeof MOMENTS)[number]
-export type Motion = { feel: string; speed: number; respectSystem: boolean; moments: Record<MomentName, Moment> }
+export type Motion = { speed: number; respectSystem: boolean; moments: Record<MomentName, Moment> }
 
 const track = (prop: Prop, away: number, start = 0, span = 1, curve?: Curve): Track => ({ prop, away, start, span, ...(curve && { curve }) })
-const moment = (duration: number, curve: Curve, tracks: Track[], stagger = 0): Moment => ({ duration, stagger, curve, tracks })
+const moment = (duration: number, curve: Curve, tracks: Track[]): Moment => ({ duration, stagger: 0, curve, tracks })
 
-const soft = bez(0.16, 1, 0.3, 1)
 const quick = bez(0.2, 0, 0, 1)
-const leave = bez(0.4, 0, 1, 0.6)
 
 export const BOUNCE: Curve = {
   kind: 'bezier',
@@ -36,7 +34,7 @@ export const BOUNCE: Curve = {
 
 export const CURVES: Record<string, Curve> = {
   Linear: bez(0, 0, 1, 1),
-  Soft: soft,
+  Soft: bez(0.16, 1, 0.3, 1),
   Quick: quick,
   'Ease in': bez(0.5, 0, 0.9, 0.4),
   'Ease in and out': bez(0.65, 0, 0.35, 1),
@@ -47,100 +45,16 @@ export const CURVES: Record<string, Curve> = {
   Bounce: BOUNCE,
 }
 
-const spr = (stiffness: number, damping: number, tracks: Track[], stagger = 0) => {
-  const curve = spring(stiffness, damping) as Curve & { kind: 'spring' }
-  return moment(Math.round(settle(curve) * 1000), curve, tracks, stagger)
+const DEFAULT: Motion['moments'] = {
+  open: moment(160, quick, [track('wipe', 100)]),
+  close: moment(100, bez(0.4, 0, 1, 0.6), [track('wipe', 100)]),
+  list: moment(0, quick, []),
+  view: moment(120, quick, []),
+  select: moment(110, quick, []),
+  press: moment(110, quick, [track('x', 6)]),
 }
 
-const spatial = bez(0.38, 1.21, 0.22, 1)
-const lively = bez(0.42, 1.67, 0.21, 0.9)
-const plain = bez(0.3, 0, 0.6, 1)
-
-export const FEELS: Record<string, Motion['moments']> = {
-  Plain: {
-    open: moment(160, quick, [track('wipe', 100)]),
-    close: moment(100, leave, [track('wipe', 100)]),
-    list: moment(0, quick, []),
-    view: moment(120, quick, []),
-    select: moment(110, quick, []),
-    press: moment(110, quick, [track('x', 6)]),
-  },
-  Expressive: {
-    open: moment(450, bez(0.05, 0.7, 0.1, 1), [track('iris', 100), track('y', -14)]),
-    close: moment(220, bez(0.3, 0, 0.8, 0.15), [track('iris', 100)]),
-    list: moment(500, spatial, [track('gather', 100)]),
-    view: moment(500, spatial, []),
-    select: moment(350, lively, []),
-    press: moment(350, lively, [track('scale', 0.97)]),
-  },
-  Liquid: {
-    open: spr(130, 19, [track('liquid', 100), track('scale', 0.6)]),
-    close: moment(380, bez(0.42, 0, 0.5, 0.92), [track('liquid', 100), track('scale', 0.6)]),
-    list: spr(230, 21, [track('gather', 100)]),
-    view: moment(520, spatial, []),
-    select: moment(380, lively, []),
-    press: moment(350, lively, [track('scale', 0.97)]),
-  },
-  Spring: {
-    open: spr(420, 26, [track('scale', 0)]),
-    close: moment(160, leave, [track('scale', 0)]),
-    list: spr(420, 28, [track('gather', 100)]),
-    view: spr(400, 30, []),
-    select: spr(520, 32, []),
-    press: spr(600, 20, [track('scale', 0.96)]),
-  },
-  Bounce: {
-    open: moment(620, BOUNCE, [track('wipe', 100)]),
-    close: moment(200, leave, [track('wipe', 100)]),
-    list: moment(480, BOUNCE, [track('gather', 100)]),
-    view: moment(420, BOUNCE, []),
-    select: moment(320, BOUNCE, []),
-    press: moment(320, BOUNCE, [track('scale', 0.95)]),
-  },
-  Elastic: {
-    open: spr(280, 17, [track('scale', 0)]),
-    close: moment(220, bez(0.36, -0.6, 0.8, 0.4), [track('scale', 0)]),
-    list: spr(320, 16, [track('gather', 100)]),
-    view: spr(320, 15, []),
-    select: spr(420, 20, []),
-    press: spr(500, 12, [track('scale', 0.94)]),
-  },
-  Unfold: {
-    open: moment(460, soft, [track('tilt', -90)]),
-    close: moment(180, leave, [track('tilt', -90)]),
-    list: moment(340, soft, [track('tilt', -90)], 30),
-    view: moment(320, soft, []),
-    select: moment(220, soft, []),
-    press: moment(200, soft, [track('tilt', 14)]),
-  },
-  Swing: {
-    open: spr(260, 23, [track('rotate', -28), track('scale', 0)]),
-    close: moment(190, leave, [track('rotate', 16), track('scale', 0)]),
-    list: spr(320, 22, [track('gather', 100), track('rotate', -3)]),
-    view: spr(320, 22, []),
-    select: spr(460, 28, []),
-    press: spr(520, 16, [track('rotate', -0.8)]),
-  },
-  Shutter: {
-    open: moment(380, soft, [track('split', 100)]),
-    close: moment(200, leave, [track('split', 100)]),
-    list: moment(320, soft, [track('split', 100)], 26),
-    view: moment(300, soft, []),
-    select: moment(200, soft, []),
-    press: moment(180, soft, [track('x', 8)]),
-  },
-  Fade: {
-    open: moment(160, plain, [track('opacity', 0)]),
-    close: moment(120, plain, [track('opacity', 0)]),
-    list: moment(140, plain, [track('opacity', 0)]),
-    view: moment(140, plain, [track('opacity', 0)]),
-    select: moment(120, quick, []),
-    press: moment(120, quick, [track('opacity', 0.7)]),
-  },
-  None: Object.fromEntries(MOMENTS.map((k) => [k, moment(0, bez(0, 0, 1, 1), [])])) as Motion['moments'],
-}
-
-export const defaultMotion = (feel = 'Plain'): Motion => ({ feel, speed: 1, respectSystem: true, moments: structuredClone(FEELS[feel] ?? FEELS.Plain) })
+export const defaultMotion = (): Motion => ({ speed: 1, respectSystem: true, moments: structuredClone(DEFAULT) })
 
 function style(values: Partial<Record<Prop, number>>): Keyframe {
   const v = (p: Prop) => values[p] ?? REST[p]
@@ -284,11 +198,10 @@ export function toCurve(raw: any, own: Record<string, Curve> = {}): Curve | null
   }
 }
 
-/** Anything invalid falls back to the preset and goes to `wrong`. */
+/** Anything invalid falls back to the default and goes to `wrong`. */
 export function repairMotion(raw: any, own: Record<string, Curve> = {}, wrong: (what: string) => void = () => {}): Motion {
-  const base = defaultMotion(raw?.feel)
+  const base = defaultMotion()
   if (!raw || typeof raw !== 'object') return base
-  if (raw.feel && !(raw.feel in FEELS)) wrong(`motion.feel has no "${raw.feel}", only ${Object.keys(FEELS).join(', ')}`)
   const num = (v: unknown, or: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : or)
   for (const [name, m] of Object.entries<any>(raw.moments ?? {})) {
     if (!MOMENTS.includes(name as MomentName)) wrong(`motion.moments has no "${name}", only ${MOMENTS.join(', ')}`)

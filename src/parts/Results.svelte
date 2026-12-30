@@ -30,8 +30,9 @@
   const max = $derived(session.wide && cell ? session.wide.rows * (cell.h + sizes.gap) - sizes.gap : sizes.max)
   const found = $derived(arrange(items, width, sizes, cell))
   const page = $derived(session.level?.page)
-  const none = $derived(active && !page && !found.boxes.length && (!!session.text || session.source.id !== 'search'))
-  const height = $derived(page ? sizes.max : none ? 72 : Math.min(max, found.height))
+  const none = $derived(active && !session.waiting && !page && !found.boxes.length && (!!session.text || session.source.id !== 'search'))
+  let before = 0
+  const height = $derived(session.waiting && !page ? before : (before = page ? sizes.max : none ? 72 : Math.min(max, found.height)))
 
   // Keep drawing the old list while the panel collapses.
   let last: Arranged = { boxes: [], labels: [], height: 0 }
@@ -172,7 +173,7 @@
         </div>
       {/each}
     </div>
-    {#if none}<p class="none">{session.source.note || (session.source.load && !session.text ? 'Nothing here yet' : 'No results')}</p>{/if}
+    {#if none}<p class="none">{session.note || (session.source.load && !session.text ? 'Nothing here yet' : 'No results')}</p>{/if}
   {/if}
 </div>
 

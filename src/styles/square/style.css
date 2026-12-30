@@ -69,31 +69,6 @@
   font-size: 13px;
   color: var(--dim);
 }
-.swatches {
-  display: flex;
-  margin-left: auto;
-}
-.tabs .swatches button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  padding: 0;
-  box-shadow: none;
-}
-.swatches i {
-  width: 14px;
-  height: 14px;
-  outline: 1px solid var(--line);
-  outline-offset: -1px;
-}
-.swatches button:hover i {
-  scale: 1.25;
-}
-.swatches .on i {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
 .content {
   display: flex;
 }

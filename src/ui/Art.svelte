@@ -10,7 +10,7 @@
   })
 </script>
 
-{#if missing || cfg.now.emoji.art === 'system'}
+{#if missing || cfg.now.look.emoji === 'system'}
   <span class="native" style:font-size={size && `${size * 0.82}px`} style:width={size && `${size}px`}>{char}</span>
 {:else}
   <img class="tw" src={artUrl(char)} alt={char} draggable="false" style:width={size && `${size}px`} style:height={size && `${size}px`} onerror={() => (missing = true)} />

@@ -1,6 +1,6 @@
 import { res } from '../lib/api.ts'
 
-const KINDS = ['app', 'file', 'clip', 'emoji', 'wall'] as const
+const KINDS = ['app', 'file', 'image', 'clip', 'picture', 'window'] as const
 
 /** Address of the picture behind an icon. Null if it isn't one. */
 export function imageOf(icon: string): string | null {

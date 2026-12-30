@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { bez, fromCss, isCurve, sampler, settle, spring, toCss } from './curve.ts'
 import { drop, stage } from './liquid.ts'
-import { bake, BOUNCE, CURVES, defaultMotion, FEELS, glide, repairMotion, toCurve } from './motion.ts'
+import { bake, BOUNCE, CURVES, defaultMotion, glide, repairMotion, toCurve } from './motion.ts'
 
 test('every curve starts at 0 and ends at 1', () => {
   for (const [name, curve] of Object.entries(CURVES)) {
@@ -36,7 +36,8 @@ test('css round trip', () => {
 })
 
 test('baked frames end at rest when entering and away when leaving', () => {
-  const { open, close } = FEELS.Fade
+  const fade = { duration: 160, tracks: [{ prop: 'opacity', away: 0 }] }
+  const { open, close } = repairMotion({ moments: { open: fade, close: fade } }).moments
   const last = (f: Keyframe[]) => f[f.length - 1]
   expect(last(bake(open)).opacity).toBeCloseTo(1)
   expect(bake(open)[0].opacity).toBeCloseTo(0)
@@ -49,9 +50,9 @@ test('broken motion settings are repaired', () => {
   const fixed = repairMotion({ speed: 'fast', moments: { open: { duration: 99999, curve: { kind: 'bezier', knots: [] }, tracks: [{ prop: 'nope', away: 1 }, { prop: 'y', away: 5 }] } } })
   expect(fixed.speed).toBe(1)
   expect(fixed.moments.open.duration).toBe(5000)
-  expect(fixed.moments.open.curve).toEqual(FEELS.Plain.open.curve)
+  expect(fixed.moments.open.curve).toEqual(defaultMotion().moments.open.curve)
   expect(fixed.moments.open.tracks).toEqual([{ prop: 'y', away: 5, start: 0, span: 1 }])
-  expect(fixed.moments.close).toEqual(FEELS.Plain.close)
+  expect(fixed.moments.close).toEqual(defaultMotion().moments.close)
 })
 
 test('curves can be functions, names or CSS text', () => {
@@ -66,8 +67,8 @@ test('curves can be functions, names or CSS text', () => {
 test('mistakes in motion settings are named', () => {
   const wrong: string[] = []
   const run = () => {}
-  const fixed = repairMotion({ feel: 'Liquide', moments: { opn: {}, open: { curve: 'spring(130, 19, 0.2)', tracks: [{ prop: 'z', away: 1 }] }, close: { run }, list: { curve: 'Nope' } } }, {}, (w) => wrong.push(w))
-  expect(wrong.map((w) => /"(\w+)"|(curve)/.exec(w)?.slice(1).find(Boolean))).toEqual(['Liquide', 'opn', 'prop', 'curve'])
+  const fixed = repairMotion({ moments: { opn: {}, open: { curve: 'spring(130, 19, 0.2)', tracks: [{ prop: 'z', away: 1 }] }, close: { run }, list: { curve: 'Nope' } } }, {}, (w) => wrong.push(w))
+  expect(wrong.map((w) => /"(\w+)"|(curve)/.exec(w)?.slice(1).find(Boolean))).toEqual(['opn', 'prop', 'curve'])
   expect(fixed.moments.open.duration).toBeCloseTo(settle({ stiffness: 130, damping: 19, mass: 0.2 }) * 1000)
   expect(fixed.moments.close.run).toBe(run)
 })
@@ -83,16 +84,10 @@ test('every liquid frame has the same points, and the last one is the whole pane
   expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round)).toEqual([0, 520, 0, 400])
 })
 
-test('only Fade changes the opacity', () => {
-  const faded = Object.entries(FEELS).filter(([, f]) => Object.values(f).some((m) => m.tracks.some((t) => t.prop === 'opacity')))
-  expect(faded.map(([name]) => name)).toEqual(['Fade'])
-  for (const [name, f] of Object.entries(FEELS)) if (name !== 'None') expect(f.close.tracks.length, name).toBeGreaterThan(0)
-})
-
 test('the highlight stays short on a long way, in both directions', () => {
   const row = (i: number) => ({ x: 0, y: i * 49, w: 500, h: 47 })
   for (const [a, b] of [[0, 12], [12, 0], [3, 4], [4, 3]]) {
-    const at = glide(row(a), row(b), sampler(FEELS.Liquid.select.curve), 0.24)
+    const at = glide(row(a), row(b), sampler(bez(0.42, 1.67, 0.21, 0.9)), 0.24)
     const way = Array.from({ length: 101 }, (_, i) => at(i / 100))
     expect(Math.max(...way.map((r) => r.h))).toBeLessThanOrEqual(47 * 1.5)
     expect(way[0].y).toBeCloseTo(row(a).y)

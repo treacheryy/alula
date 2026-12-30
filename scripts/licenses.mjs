@@ -39,10 +39,6 @@ const art = `Emoji art
 
 Icons
   Material Symbols, https://github.com/google/material-design-icons
-  Apache-2.0
-
-Shapes
-  rounded-polygon-qmljs, https://github.com/end-4/rounded-polygon-qmljs
   Apache-2.0`
 const list = all.map((p) => [p.name, p.license, p.url].filter(Boolean).join(', ')).join('\n')
 const bodies = [...texts].map(([text, names]) => `${rule}\n${[...new Set(names)].join(', ')}\n${rule}\n\n${text}`)

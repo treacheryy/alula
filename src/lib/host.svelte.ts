@@ -1,6 +1,6 @@
 import { call, message } from './api.ts'
 import { cfg } from './settings.svelte.ts'
-import type { Outcome } from './types.ts'
+import type { Item, Outcome, Source } from './types.ts'
 
 export const host = $state({
   open: false,
@@ -15,12 +15,17 @@ export const host = $state({
   ask: null as null | { label: string; answer: (text: string | null) => void },
 })
 
+type State = { source: string; item?: Item; sources: Record<string, Source> }
+
+/** Filled in by the parts that know. */
 export const hooks: {
   close: () => void
   go: (source: string) => void
   back: () => void
+  refresh: (source?: string) => void
+  state: () => State
   present: (outcome: Exclude<Outcome, void | string>, title: string) => void
-} = { close: () => {}, go: () => {}, back: () => {}, present: () => {} }
+} = { close: () => {}, go: () => {}, back: () => {}, refresh: () => {}, state: () => ({ source: 'search', sources: {} }), present: () => {} }
 
 let fade: ReturnType<typeof setTimeout> | undefined
 

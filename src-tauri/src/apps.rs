@@ -118,7 +118,8 @@ pub fn shell_open(target: &str, args: Option<&str>, admin: bool) -> Result<(), S
 }
 
 #[tauri::command(async)]
-pub fn open(target: String, admin: bool) -> Result<(), String> {
+pub fn open(store: State<Store>, target: String, admin: bool) -> Result<(), String> {
+    let target = if target.starts_with('~') { store.full(&target).to_string_lossy().into_owned() } else { target };
     shell_open(&target, None, admin)
 }
 

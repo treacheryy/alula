@@ -5,12 +5,6 @@ import type { Settings, Theme } from './types.ts'
 export const THEMES: Record<string, Theme> = {
   paper: { scheme: 'light', bg: '#ffffff', text: '#000000', accent: '#000000' },
   ink: { scheme: 'dark', bg: '#1a1a1a', text: '#ffffff', accent: '#ffffff' },
-  jay: { scheme: 'dark', bg: '#2b2226', text: '#f6eeec', accent: '#7cc0f5' },
-  kingfisher: { scheme: 'dark', bg: '#0c2f3b', text: '#e8f5f4', accent: '#ff9f5c' },
-  flamingo: { scheme: 'light', bg: '#fbdad8', text: '#4a1626', accent: '#b01d4f' },
-  lapwing: { scheme: 'dark', bg: '#1d2b23', text: '#eef3e8', accent: '#cdaaf2' },
-  heron: { scheme: 'light', bg: '#d7e0e8', text: '#18242f', accent: '#2f5987' },
-  goldfinch: { scheme: 'dark', bg: '#33261b', text: '#fcf2e0', accent: '#f9cc4d' },
 }
 
 export function luminance(hex: string): number {

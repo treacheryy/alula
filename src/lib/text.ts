@@ -77,15 +77,6 @@ export function timeIn(place: string, now = new Date()): { zone: string; time: s
   return { zone: city(zone).replaceAll('_', ' '), time: show({ hour: '2-digit', minute: '2-digit' }), day: show({ weekday: 'long', day: 'numeric', month: 'long' }) }
 }
 
-export function ago(at: number, now = Date.now()): string {
-  const s = Math.max(0, (now - at) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  const d = Math.floor(s / 86400)
-  return d === 1 ? 'yesterday' : `${d} days ago`
-}
-
 export const bytes = (n: number) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`)
 
 export async function fill(text: string, clipboard: () => Promise<string>, now = new Date()): Promise<string> {
@@ -113,34 +104,3 @@ export function password(length: number): string {
   while (out.length < length) for (const b of crypto.getRandomValues(new Uint8Array(length))) if (b < limit && out.length < length) out += set[b % set.length]
   return out
 }
-
-const words = (t: string) => t.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-const cap = (w: string) => w[0].toUpperCase() + w.slice(1).toLowerCase()
-const lines = (t: string) => t.split(/\r?\n/)
-const b64 = (t: string) => btoa(Array.from(new TextEncoder().encode(t), (b) => String.fromCharCode(b)).join(''))
-const unb64 = (t: string) => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(t.trim()), (c) => c.charCodeAt(0)))
-
-export const TRANSFORMS: [string, (t: string) => string | Promise<string>][] = [
-  ['Trim', (t) => t.trim()],
-  ['One line', (t) => t.replace(/\s+/g, ' ').trim()],
-  ['UPPERCASE', (t) => t.toUpperCase()],
-  ['lowercase', (t) => t.toLowerCase()],
-  ['Title Case', (t) => t.toLowerCase().replace(/(^|[\s\-(“"])\p{L}/gu, (c) => c.toUpperCase())],
-  ['Sentence case', (t) => t.toLowerCase().replace(/(^\s*|[.!?]\s+)\p{L}/gu, (c) => c.toUpperCase())],
-  ['camelCase', (t) => words(t).map((w, i) => (i ? cap(w) : w.toLowerCase())).join('')],
-  ['snake_case', (t) => words(t).join('_').toLowerCase()],
-  ['kebab-case', (t) => words(t).join('-').toLowerCase()],
-  ['Sort lines', (t) => lines(t).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join('\n')],
-  ['Unique lines', (t) => [...new Set(lines(t))].join('\n')],
-  ['Reverse lines', (t) => lines(t).reverse().join('\n')],
-  ['Format JSON', (t) => JSON.stringify(JSON.parse(t), null, 2)],
-  ['Minify JSON', (t) => JSON.stringify(JSON.parse(t))],
-  ['Base64 encode', b64],
-  ['Base64 decode', unb64],
-  ['URL encode', encodeURIComponent],
-  ['URL decode', decodeURIComponent],
-  ['Drop URL tracking', (t) => t.replace(/([?&])(?:(?:utm_\w+|fbclid|gclid|igshid|mc_eid)=[^&#\s]*&?)+/g, '$1').replace(/[?&]+(?=#|\s|$)/g, '')],
-  ['SHA-256', async (t) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), hex2).join('')],
-]
-
-export const isCode = (t: string) => /[{};]\s*$|^\s*(?:import|const|let|function|def|class|<\w+|SELECT|#include)\b/m.test(t)

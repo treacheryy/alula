@@ -4,7 +4,6 @@ import { habit, match, picked, recent } from './rank.ts'
 import { cfg } from './settings.svelte.ts'
 import { bytes, colorForms, fill, parseColor, parseTimer, password, timeIn } from './text.ts'
 import type { Action, Item, Link } from './types.ts'
-import { randomWallpaper } from '../sources/wallpapers.svelte.ts'
 
 type AppInfo = { id: string; name: string; path: string | null }
 type OpenWindow = { hwnd: number; title: string; path: string; minimized: boolean }
@@ -131,7 +130,7 @@ const COMMANDS: Item[] = [
     await Promise.all([call('files_rescan'), loadApps()])
     toast('Rescanning')
   }, { keywords: 'refresh index icons', stay: true }),
-  command('config', 'Open the Alula folder', 'symbol:folder', async () => open(await call<string>('config_dir')), { keywords: 'config settings plugins emojis' }),
+  command('config', 'Open the Alula folder', 'symbol:folder', async () => open(await call<string>('config_dir')), { keywords: 'config settings plugins' }),
   command('quit', 'Quit Alula', 'symbol:close', () => call('quit'), { keywords: 'exit close' }),
   ...ZONES.map(([id, title, zone]) =>
     command(`snap-${id}`, title, `zone:${zone}`, () => call('window_snap', { to: id }), { kind: 'Window', keywords: 'move window snap resize tile' }),
@@ -140,21 +139,6 @@ const COMMANDS: Item[] = [
     command(`page-${id}`, title, icon, () => open(`ms-settings:${id}`), { kind: 'Windows settings', keywords: 'settings control panel' }),
   ),
 ]
-
-/** Only there while the module is on. */
-const MODULE_COMMANDS: Record<string, Item[]> = {
-  clipboard: [
-    command('clear-clips', 'Clear clipboard history', 'symbol:mop', async () => toast(`Removed ${await call<number>('clips_clear')} clips. Pins stayed`), {
-      keywords: 'delete wipe',
-      confirm: 'Press again to clear',
-      stay: true,
-    }),
-  ],
-  wallpapers: [
-    command('random-wallpaper', 'Random wallpaper', 'symbol:casino', randomWallpaper, { keywords: 'shuffle change desktop background picture' }),
-    command('wallpaper-folder', 'Open the wallpaper folder', 'symbol:folder', async () => open(await call<string>('walls_folder', { create: true })), { keywords: 'pictures background' }),
-  ],
-}
 
 const snippetText = (text: string) => fill(text, () => call<string>('clipboard_read'))
 
@@ -232,7 +216,7 @@ export async function loadWindows() {
 
 const pools: Record<string, () => Item[]> = {
   apps: () => apps,
-  actions: () => [...scripted.items, ...COMMANDS, ...cfg.now.modules.flatMap((m) => MODULE_COMMANDS[m] ?? [])],
+  actions: () => [...scripted.items, ...COMMANDS],
   snippets,
   links,
   windows: () => windows,

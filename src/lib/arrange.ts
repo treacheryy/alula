@@ -16,7 +16,7 @@ export function arrange(items: Item[], width: number, s: Sizes, cell?: { w: numb
   }
   items.forEach((item, i) => {
     const span = cell ? Math.min(columns, item.span ?? 1) : 1
-    const h = cell ? cell.h : s.image && item.icon?.startsWith('clip:') ? s.image : s.row
+    const h = cell?.h ?? item.height ?? s.row
     const heading = !!s.label && !!item.group && item.group !== group
     if (heading || column + span > columns) wrap()
     if (heading) {

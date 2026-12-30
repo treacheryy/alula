@@ -12,8 +12,6 @@ export default {
       foot: ['name', 'actions'],
       row: ['icon', 'title', 'subtitle', 'kind'],
       cell: ['icon'],
-      'cell:wallpapers': ['thumb'],
     },
-    motion: { feel: 'Plain' },
   },
 } satisfies Style

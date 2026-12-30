@@ -10,7 +10,7 @@ use std::{
 
 use clipboard_win::{options::NoClear, raw, Clipboard, Monitor};
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::{
     core::HSTRING,
@@ -24,6 +24,28 @@ use crate::{apps, desk, store::Store};
 const MAX_TEXT: usize = 4_000_000;
 
 pub struct Clips(pub Mutex<Connection>);
+
+/// What alula.clipboard.record() takes.
+#[derive(Clone, Deserialize)]
+#[serde(default)]
+pub struct Recording {
+    images: bool,
+    ocr: bool,
+    keep: i64,
+    days: i64,
+    ignore: Vec<String>,
+}
+
+impl Default for Recording {
+    fn default() -> Self {
+        let ignore = ["KeePass.exe", "KeePassXC.exe", "1Password.exe", "Bitwarden.exe"].map(String::from).to_vec();
+        Self { images: true, ocr: true, keep: 500, days: 30, ignore }
+    }
+}
+
+/// Copies are only kept while a plugin asks for it.
+#[derive(Default)]
+pub struct Recorder(Mutex<Option<Recording>>);
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Clip {
@@ -191,16 +213,14 @@ fn digest(kind: &str, bytes: &[u8]) -> String {
 
 fn record(app: &AppHandle) -> Option<()> {
     let store = app.state::<Store>();
-    if !store.module("clipboard") || !store.flag("/clipboard/on") {
-        return None;
-    }
+    let options = app.state::<Recorder>().0.lock().unwrap().clone()?;
     let source_path = desk::clipboard_source();
     let source = Path::new(&source_path);
     let exe = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if store.strings("/clipboard/ignore").iter().any(|i| i.eq_ignore_ascii_case(&exe)) {
+    if options.ignore.iter().any(|i| i.eq_ignore_ascii_case(&exe)) {
         return None;
     }
-    let got = read_clipboard(store.flag("/clipboard/images"))?;
+    let got = read_clipboard(options.images)?;
     let dir = store.data.join("clips");
     let name = source.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
 
@@ -225,12 +245,11 @@ fn record(app: &AppHandle) -> Option<()> {
             let _ = remove(&clips.0.lock().unwrap(), &dir, id);
             return None;
         }
-        if store.flag("/clipboard/ocr") {
+        if options.ocr {
             read_image_text(app.clone(), id, image_path(&dir, id));
         }
     }
-    let limit = |p, d| store.get(p).as_i64().unwrap_or(d);
-    let _ = prune(&clips.0.lock().unwrap(), &dir, limit("/clipboard/keep", 500), limit("/clipboard/days", 30));
+    let _ = prune(&clips.0.lock().unwrap(), &dir, options.keep, options.days);
     let _ = app.emit("clip", serde_json::json!({ "id": id, "fresh": fresh }));
     Some(())
 }
@@ -306,6 +325,11 @@ fn search(db: &Connection, query: &str, kind: &str, limit: u32) -> rusqlite::Res
 
 fn changed(app: &AppHandle, id: i64) -> Result<(), String> {
     app.emit("clip", serde_json::json!({ "id": id, "fresh": false })).map_err(err)
+}
+
+#[tauri::command]
+pub fn clips_record(recorder: State<Recorder>, options: Option<Recording>) {
+    *recorder.0.lock().unwrap() = options;
 }
 
 #[tauri::command(async)]
@@ -398,9 +422,8 @@ pub fn copy_text(text: String, paste: bool) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn copy_emoji(store: State<Store>, file: String, paste: bool) -> Result<(), String> {
-    let name = Path::new(&file).file_name().ok_or("Bad file name")?;
-    let img = image::open(store.config.join("emojis").join(name)).map_err(err)?.to_rgba8();
+pub fn copy_image(store: State<Store>, path: String, paste: bool) -> Result<(), String> {
+    let img = image::open(store.full(&path)).map_err(err)?.to_rgba8();
     let png = apps::png(&img, img.width(), img.height()).ok_or("Could not encode the image")?;
     put(&Copied { image: Some(png), ..Default::default() })?;
     if paste {
@@ -490,6 +513,13 @@ mod tests {
         assert_eq!(all[0].id, first);
         assert_eq!(search(&db, "50%", "", 10).unwrap().len(), 1);
         assert_eq!(search(&db, "off", "link", 10).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn recording_fills_in_what_is_left_out() {
+        let some: Recording = serde_json::from_str(r#"{ "keep": 20, "ignore": [] }"#).unwrap();
+        assert!(some.images && some.ocr && some.ignore.is_empty());
+        assert_eq!((some.keep, some.days), (20, 30));
     }
 
     #[test]

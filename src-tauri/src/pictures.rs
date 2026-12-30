@@ -1,4 +1,4 @@
-//! The wallpaper folders: small copies of every picture, their main colours, and setting one.
+//! Folders of pictures that plugins ask for: a small copy of each, its main colours, and setting one as wallpaper.
 //! Originals are read once, by a few low-priority threads. After that only the copies are.
 
 use std::{
@@ -66,7 +66,7 @@ struct File {
 }
 
 #[derive(Clone, Serialize)]
-pub struct Wall {
+pub struct Picture {
     id: String,
     path: String,
     size: u64,
@@ -76,17 +76,10 @@ pub struct Wall {
 }
 
 #[derive(Default)]
-pub struct Walls {
-    list: Mutex<Vec<Wall>>,
+pub struct Pictures {
+    folders: Mutex<Vec<PathBuf>>,
+    list: Mutex<Vec<Picture>>,
     wake: Mutex<Option<mpsc::Sender<()>>>,
-}
-
-fn folders(app: &AppHandle) -> Vec<PathBuf> {
-    let set = app.state::<Store>().paths("/wallpapers/folders");
-    if set.is_empty() {
-        return app.path().document_dir().into_iter().map(|d| d.join("Wallpapers")).collect();
-    }
-    set
 }
 
 fn scan(folders: &[PathBuf]) -> Vec<File> {
@@ -268,17 +261,17 @@ fn read_all(files: &[File], dir: &Path, mut done: impl FnMut(&File, Look)) {
 fn publish(app: &AppHandle, files: &[File], known: &HashMap<String, Look>) {
     let ready = files.iter().filter_map(|f| {
         let look = known.get(&f.id).filter(|l| l.width > 0)?.clone();
-        Some(Wall { id: f.id.clone(), path: f.path.clone(), size: f.size, at: f.at, look })
+        Some(Picture { id: f.id.clone(), path: f.path.clone(), size: f.size, at: f.at, look })
     });
-    *app.state::<Walls>().list.lock().unwrap() = ready.collect();
-    let _ = app.emit("walls", files.len() - files.iter().filter(|f| known.contains_key(&f.id)).count());
+    *app.state::<Pictures>().list.lock().unwrap() = ready.collect();
+    let _ = app.emit("pictures", files.len() - files.iter().filter(|f| known.contains_key(&f.id)).count());
 }
 
 pub fn watch(app: AppHandle) {
     let (tx, rx) = mpsc::channel();
-    *app.state::<Walls>().wake.lock().unwrap() = Some(tx.clone());
+    *app.state::<Pictures>().wake.lock().unwrap() = Some(tx.clone());
     std::thread::spawn(move || {
-        let dir = app.state::<Store>().data.join("walls");
+        let dir = app.state::<Store>().data.join("pictures");
         let index = dir.join("index.json");
         let mut known: HashMap<String, Look> =
             fs::read(&index).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -289,12 +282,14 @@ pub fn watch(app: AppHandle) {
         while rx.recv().is_ok() {
             // Copying a folder in makes thousands of events.
             while rx.recv_timeout(Duration::from_millis(250)).is_ok() {}
-            if !app.state::<Store>().module("wallpapers") {
+            let folders = app.state::<Pictures>().folders.lock().unwrap().clone();
+            // Nobody wants them right now. The copies stay for the next time.
+            if folders.is_empty() {
                 watching = Default::default();
+                before = None;
                 continue;
             }
             let _ = fs::create_dir_all(&dir);
-            let folders = folders(&app);
             let there: Vec<PathBuf> = folders.iter().filter(|f| f.is_dir()).cloned().collect();
             if there != watching.0 {
                 let tx = tx.clone();
@@ -343,43 +338,39 @@ pub fn watch(app: AppHandle) {
     });
 }
 
-/// Looks through the folders again, in the background.
-pub fn refresh(app: &AppHandle) {
-    if let Some(tx) = app.state::<Walls>().wake.lock().unwrap().as_ref() {
+pub fn copy(store: &Store, id: &str) -> Option<Vec<u8>> {
+    let plain = id.bytes().all(|b| b.is_ascii_hexdigit());
+    plain.then(|| fs::read(store.data.join("pictures").join(format!("{id}.jpg"))).ok())?
+}
+
+/// Indexes these in the background and tells the page with `pictures`. The same folders again look for new files.
+#[tauri::command(async)]
+pub fn pictures_watch(store: State<Store>, pictures: State<Pictures>, folders: Vec<String>) {
+    *pictures.folders.lock().unwrap() = folders.iter().map(|f| store.full(f)).collect();
+    if let Some(tx) = pictures.wake.lock().unwrap().as_ref() {
         let _ = tx.send(());
     }
 }
 
-pub fn copy(store: &Store, id: &str) -> Option<Vec<u8>> {
-    let plain = id.bytes().all(|b| b.is_ascii_hexdigit());
-    plain.then(|| fs::read(store.data.join("walls").join(format!("{id}.jpg"))).ok())?
+#[tauri::command(async)]
+pub fn pictures_list(store: State<Store>, pictures: State<Pictures>, folders: Vec<String>) -> Vec<Picture> {
+    let folders: Vec<PathBuf> = folders.iter().map(|f| store.full(f)).collect();
+    let list = pictures.list.lock().unwrap();
+    list.iter().filter(|p| folders.iter().any(|f| Path::new(&p.path).starts_with(f))).cloned().collect()
 }
 
+/// On every screen, or `here` only on the one with the launcher. Without `fit` that setting stays.
 #[tauri::command(async)]
-pub fn walls_scan(app: AppHandle) {
-    refresh(&app);
-}
-
-#[tauri::command(async)]
-pub fn walls_list(walls: State<Walls>) -> Vec<Wall> {
-    walls.list.lock().unwrap().clone()
-}
-
-/// The first folder, made if it isn't there yet.
-#[tauri::command(async)]
-pub fn walls_folder(app: AppHandle, create: bool) -> Result<String, String> {
-    let folder = folders(&app).into_iter().next().ok_or("There is no wallpaper folder")?;
-    if create {
-        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    }
-    Ok(folder.to_string_lossy().into_owned())
-}
-
-/// On every screen, or `here` only on the one with the launcher.
-#[tauri::command(async)]
-pub fn wall_set(window: WebviewWindow, store: State<Store>, path: String, here: bool) -> Result<(), String> {
+pub fn wallpaper_set(
+    window: WebviewWindow,
+    store: State<Store>,
+    path: String,
+    here: bool,
+    fit: Option<String>,
+) -> Result<(), String> {
+    let path = store.full(&path);
     let at = window.current_monitor().ok().flatten().filter(|_| here).map(|m| *m.position());
-    let fit = match store.get("/wallpapers/fit").as_str() {
+    let fit = match fit.as_deref() {
         Some("fit") => Some(DWPOS_FIT),
         Some("stretch") => Some(DWPOS_STRETCH),
         Some("center") => Some(DWPOS_CENTER),
@@ -406,11 +397,11 @@ pub fn wall_set(window: WebviewWindow, store: State<Store>, path: String, here: 
         if let Some(fit) = fit {
             desktop.SetPosition(fit)?;
         }
-        let set = desktop.SetWallpaper(PCWSTR(screen.0), &HSTRING::from(&path));
+        let set = desktop.SetWallpaper(PCWSTR(screen.0), &HSTRING::from(path.as_path()));
         CoTaskMemFree(Some(screen.0 as _));
         set
     };
-    if !Path::new(&path).is_file() {
+    if !path.is_file() {
         return Err("That picture is gone".into());
     }
     set().map_err(|e| e.message())
@@ -422,7 +413,7 @@ mod tests {
     use image::Rgb;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("alula-walls-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alula-pictures-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("deep")).unwrap();
         dir

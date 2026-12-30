@@ -9,7 +9,6 @@ import Name from './Name.svelte'
 import Overview from './Overview.svelte'
 import Preview from './Preview.svelte'
 import Results from './Results.svelte'
-import Shape from './Shape.svelte'
 import Subtitle from './Subtitle.svelte'
 import Tabs from './Tabs.svelte'
 import Thumb from './Thumb.svelte'
@@ -31,7 +30,6 @@ export const PARTS: Record<string, Component<any>> = {
   overview: Overview,
   preview: Preview,
   results: Results,
-  shape: Shape,
   subtitle: Subtitle,
   tabs: Tabs,
   thumb: Thumb,

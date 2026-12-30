@@ -5,12 +5,16 @@ mod clips;
 mod desk;
 mod files;
 mod keys;
+mod pictures;
 mod store;
-mod walls;
+mod update;
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, Once},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, Once,
+    },
     time::{Duration, Instant},
 };
 
@@ -41,6 +45,7 @@ struct Shell {
     rates: Mutex<HashMap<String, f64>>,
     /// What the page asked for, before fitting it to the monitor.
     size: Mutex<(f64, f64)>,
+    timers: AtomicUsize,
 }
 
 fn main_window(app: &AppHandle) -> WebviewWindow {
@@ -167,7 +172,6 @@ fn autostart(on: bool) {
 
 pub fn apply_settings(app: &AppHandle) {
     files::refresh(app, false);
-    walls::refresh(app);
     autostart(app.state::<Store>().flag("/general/autostart"));
     // Started by hand, so show something.
     static FIRST: Once = Once::new();
@@ -249,7 +253,10 @@ fn set_rates(shell: State<Shell>, rates: HashMap<String, f64>) {
 #[tauri::command]
 fn timer(app: AppHandle, seconds: u64, label: String) {
     std::thread::spawn(move || {
+        let running = &app.state::<Shell>().timers;
+        running.fetch_add(1, Ordering::Relaxed);
         std::thread::sleep(Duration::from_secs(seconds));
+        running.fetch_sub(1, Ordering::Relaxed);
         let _ = app.notification().builder().title("Time's up").body(&label).show();
         let _ = app.emit("timer", label);
     });
@@ -280,12 +287,20 @@ fn resource(app: &AppHandle, path: &str) -> Option<(Vec<u8>, &'static str)> {
         "app" => (apps::icon(&store, kind, id)?, day),
         "file" => (apps::icon(&store, kind, id)?, "max-age=300"),
         "clip" => (clips::image_bytes(&store, id)?, day),
-        "emoji" => (std::fs::read(store.config.join("emojis").join(std::path::Path::new(id).file_name()?)).ok()?, "no-cache"),
-        "wall" => (walls::copy(&store, id)?, "max-age=31536000, immutable"),
+        "image" => (std::fs::read(store.full(id)).ok()?, "no-cache"),
+        "picture" => (pictures::copy(&store, id)?, "max-age=31536000, immutable"),
         "window" => (desk::snapshot(id.parse().ok()?)?, "no-store"),
         "backdrop" => (app.state::<Shell>().backdrop.lock().unwrap().clone(), "no-store"),
         _ => return None,
     })
+}
+
+fn mime(bytes: &[u8]) -> &'static str {
+    match image::guess_format(bytes) {
+        Ok(format) => format.to_mime_type(),
+        _ if bytes.trim_ascii_start().starts_with(b"<") => "image/svg+xml",
+        _ => "image/png",
+    }
 }
 
 fn main() {
@@ -295,12 +310,13 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| summon(app, "search")))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("res", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             std::thread::spawn(move || {
                 let response = match resource(&app, request.uri().path()) {
                     Some((bytes, cache)) => Response::builder()
-                        .header(header::CONTENT_TYPE, image::guess_format(&bytes).map_or("image/png", |f| f.to_mime_type()))
+                        .header(header::CONTENT_TYPE, mime(&bytes))
                         .header(header::CACHE_CONTROL, cache)
                         .body(bytes),
                     None => Response::builder().status(404).body(Vec::new()),
@@ -310,7 +326,8 @@ fn main() {
         })
         .manage(Shell::default())
         .manage(files::Files::default())
-        .manage(walls::Walls::default())
+        .manage(pictures::Pictures::default())
+        .manage(clips::Recorder::default())
         .setup(|app| {
             let app = app.handle();
             let store = Store::open(app)?;
@@ -320,7 +337,11 @@ fn main() {
             store::watch(app.clone());
             clips::watch(app.clone());
             keys::watch(app.clone());
-            walls::watch(app.clone());
+            pictures::watch(app.clone());
+            update::watch(app.clone());
+            if std::env::args().any(|a| a == update::UPDATED) {
+                store::log(app.state(), format!("Updated to {}", app.package_info().version))?;
+            }
             recover(app);
             if std::env::var_os("ALULA_HOME").is_none() {
                 // Windows starts it again after a crash.
@@ -342,11 +363,14 @@ fn main() {
             store::config_dir,
             store::edit,
             store::log,
-            store::emoji_custom,
+            store::folder_list,
+            store::file_read,
+            store::file_write,
             apps::apps_list,
             apps::open,
             apps::reveal,
             apps::icons_reset,
+            clips::clips_record,
             clips::clips_search,
             clips::clip_text,
             clips::clip_update,
@@ -355,14 +379,13 @@ fn main() {
             clips::clips_clear,
             clips::clip_use,
             clips::copy_text,
-            clips::copy_emoji,
+            clips::copy_image,
             clips::clipboard_read,
             files::files_search,
             files::files_rescan,
-            walls::walls_scan,
-            walls::walls_list,
-            walls::walls_folder,
-            walls::wall_set,
+            pictures::pictures_watch,
+            pictures::pictures_list,
+            pictures::wallpaper_set,
             desk::windows_list,
             desk::wallpaper,
             desk::window_focus,

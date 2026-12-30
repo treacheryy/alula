@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 import { arrange, step } from './arrange.ts'
-import { artUrl, isEmoji, loadEmoji, searchEmoji, split, toned } from './emoji.ts'
-import { colorForms, fill, parseColor, parseTimer, password, timeIn, TRANSFORMS } from './text.ts'
+import { artUrl, isEmoji, loadEmoji, split } from './emoji.ts'
+import { shown } from './present.ts'
+import { colorForms, fill, parseColor, parseTimer, password, timeIn } from './text.ts'
 import { contrast, THEMES } from './themes.ts'
 import type { Item, Sizes } from './types.ts'
-import outlines from '../ui/shapes.json'
 
 const store = new Map<string, string>()
 globalThis.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as Storage
@@ -35,7 +35,7 @@ test('usage raises an item and is learned per query', () => {
 })
 
 test('misspelt options are found, free names are not', () => {
-  expect(unknown({ stile: 'x', look: { palce: 'top', sizes: { row: 1, rwo: 2 } }, motion: { fel: '' } })).toEqual(['stile', 'look.palce', 'look.sizes.rwo', 'motion.fel'])
+  expect(unknown({ stile: 'x', look: { palce: 'top', sizes: { row: 1, rwo: 2 } }, motion: { sped: 2 } })).toEqual(['stile', 'look.palce', 'look.sizes.rwo', 'motion.sped'])
   expect(unknown({ hotkeys: { F1: 'none' }, layout: { any: [] }, aliases: { x: 'y' }, look: { theme: { bg: '#000000' } }, limits: { files: 3 } })).toEqual([])
 })
 
@@ -54,7 +54,7 @@ test('config names results by id or title, and scorers have the last word', () =
   scripted.scorers.length = 0
 })
 
-test('emoji files, splitting and search', async () => {
+test('emoji files, splitting and the list', async () => {
   expect(artUrl('❤️')).toBe('/twemoji/2764.svg')
   expect(artUrl('👩‍❤️‍👨')).toBe('/twemoji/1f469-200d-2764-fe0f-200d-1f468.svg')
   expect(split('hi 👋🏽!').map((p) => p.text)).toEqual(['hi ', '👋🏽', '!'])
@@ -62,15 +62,11 @@ test('emoji files, splitting and search', async () => {
   expect(isEmoji('12')).toBe(false)
   const all = await loadEmoji()
   expect(all.length).toBeGreaterThan(1800)
-  expect(searchEmoji(all, 'fire')[0].char).toBe('🔥')
-  expect(searchEmoji(all, 'heart')[0].char).toBe('❤️')
-  expect(searchEmoji(all, 'thumbs up')[0].char).toMatch(/^👍/)
-  expect(searchEmoji(all, ':joy:').map((e) => e.char)).toContain('😂')
   const wave = all.find((e) => e.name === 'waving hand')!
-  expect(toned(wave, 3)).toBe('👋🏽')
+  expect([wave.group, wave.tones?.[2]]).toEqual(['People', '👋🏽'])
 })
 
-test('every emoji in the picker has Twemoji art', async () => {
+test('every emoji in the list has Twemoji art', async () => {
   const { existsSync } = await import('node:fs')
   if (!existsSync('public/twemoji')) return
   const chars = (await loadEmoji()).flatMap((e) => [e.char, ...(e.tones ?? [])])
@@ -98,14 +94,7 @@ test('timers and time zones', () => {
   expect(timeIn('nowhere')).toBeNull()
 })
 
-test('transforms and snippets', async () => {
-  const run = Object.fromEntries(TRANSFORMS)
-  expect(run['camelCase']('Hello big world')).toBe('helloBigWorld')
-  expect(run['snake_case']('helloBigWorld')).toBe('hello_big_world')
-  expect(run['Base64 decode'](await run['Base64 encode']('héllo 👋'))).toBe('héllo 👋')
-  expect(run['Drop URL tracking']('https://a.b/?utm_source=x&id=2&fbclid=z')).toBe('https://a.b/?id=2')
-  expect(run['Drop URL tracking']('https://a.b/?utm_source=x&utm_medium=y#top')).toBe('https://a.b/#top')
-  expect(await run['SHA-256']('abc')).toMatch(/^ba7816bf/)
+test('snippets and passwords', async () => {
   expect(await fill('{clipboard} {nope} {constructor}', async () => 'x')).toBe('x {nope} {constructor}')
   expect(password(24)).toHaveLength(24)
 })
@@ -118,11 +107,12 @@ test('theme text and accents are readable', () => {
 })
 
 test('rows, grids and the arrow keys in them', () => {
-  const sizes = { row: 40, gap: 0, label: 20, image: 0 } as Sizes
+  const sizes = { row: 40, gap: 0, label: 20 } as Sizes
   const items = (n: number, group = '') => Array.from({ length: n }, (_, i) => ({ id: group + i, title: '', group, actions: [] }) as Item)
   const rows = arrange([...items(2, 'a'), ...items(1, 'b')], 300, sizes)
   expect(rows.boxes.map((b) => b.y)).toEqual([20, 60, 120])
   expect(rows.height).toBe(160)
+  expect(arrange([{ ...items(1)[0], height: 90 }, ...items(1, 'b')], 300, { ...sizes, label: 0 }).boxes.map((b) => [b.y, b.h])).toEqual([[0, 90], [90, 40]])
   expect(step(rows.boxes, 0, 'up')).toBe(2)
   expect(step(rows.boxes, 2, 'down')).toBe(0)
   const grid = arrange(items(5), 90, sizes, { w: 30, h: 30 })
@@ -132,6 +122,11 @@ test('rows, grids and the arrow keys in them', () => {
   expect(step(grid.boxes, 4, 'down')).toBe(4)
 })
 
-test('shapes can morph into each other', () => {
-  expect(new Set(Object.values(outlines).map((points) => points.length)).size).toBe(1)
+test('only lists and pages open after an action', () => {
+  expect(shown([])).toBe(true)
+  expect(shown({ html: '' })).toBe(true)
+  expect(shown({ mount: () => {} })).toBe(true)
+  expect(shown({ code: 0, stdout: 'done', stderr: '' } as any)).toBe(false)
+  expect(shown('done')).toBe(false)
+  expect(shown(undefined)).toBe(false)
 })

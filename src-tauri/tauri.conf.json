@@ -49,5 +49,13 @@
     "resources": { "../LICENSE": "LICENSE.txt", "../THIRD-PARTY.txt": "THIRD-PARTY.txt" },
     "shortDescription": "Launcher for Windows, set up in code",
     "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/treacheryy/alula/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBEODg4MjIyNjk2MDUyRDEKUldUUlVtQnBJb0tJRGR4cWtwV1RlN1I5R2tYbVViNHdEWmdOeE53ZHFyM0hDTHdvSlpTcGVhTXUK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "quiet" }
+    }
   }
 }

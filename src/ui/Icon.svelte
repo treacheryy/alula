@@ -25,7 +25,7 @@
 {:else if src && failed !== src}
   <img class={kind} {src} alt="" width={size} height={size} draggable="false" onerror={() => (failed = src)} />
 {:else if src}
-  <Glyph name={kind === 'clip' || kind === 'wall' ? 'image' : 'draft'} {size} />
+  <Glyph name={kind === 'app' || kind === 'file' ? 'draft' : 'image'} {size} />
 {:else if isEmoji(icon)}
   <Art char={icon} size={size * 0.9} />
 {:else}
@@ -41,7 +41,7 @@
     object-fit: contain;
   }
   .clip,
-  .wall {
+  .picture {
     object-fit: cover;
     object-position: left top;
   }

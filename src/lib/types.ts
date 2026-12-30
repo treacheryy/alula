@@ -4,21 +4,17 @@ import type { SymbolName } from '../ui/Glyph.svelte'
 export type Link = { key: string; name: string; url: string }
 export type Snippet = { key: string; name: string; text: string }
 
-/**
- * Pixels. label: 0 hides section names, image: 0 keeps image clips at row height.
- * Results scroll past max, window is the width of an overview thumbnail.
- */
-export type Sizes = { row: number; gap: number; label: number; cell: number; image: number; icon: number; max: number; window: number }
+/** Pixels. label: 0 hides section names. Results scroll past max, window is the width of an overview thumbnail. */
+export type Sizes = { row: number; gap: number; label: number; cell: number; icon: number; max: number; window: number }
 
 export type Settings = {
   style: string
-  /** The ones in MODULES that are on. */
-  modules: string[]
   look: {
     theme: string | Partial<Theme> | [string, string]
     accent: string
     palette: string
     font: string
+    emoji: 'twemoji' | 'system'
     placeholder: string
     scale: number
     width: number
@@ -27,34 +23,27 @@ export type Settings = {
     monitor: 'cursor' | 'active' | 'primary' | number
     glass: number
     icons: 'sharp' | 'rounded'
-    ripple: boolean
     sizes: Sizes
   }
   /** Group name to its parts and subgroups. */
   layout: Record<string, string[]>
-  shapes: Record<string, string>
   search: string[]
   home: string[]
-  grids: string[]
   views: string[]
   prefixes: Record<string, string>
   /** See trigger() for the values. */
   hotkeys: Record<string, string | null | (() => unknown)>
   keys: Record<string, string | null | ((at: { item?: Item; query: string; source: string }) => unknown)>
   motion: Motion
-  clipboard: { on: boolean; images: boolean; ocr: boolean; keep: number; days: number; ignore: string[] }
-  emoji: { tone: number; art: 'twemoji' | 'system' }
   files: { on: boolean; roots: string[]; skip: string[] }
-  /** width is the width of the launcher while they are open. */
-  wallpapers: { folders: string[]; columns: number; rows: number; width: number; sort: string; fit: string }
   links: Link[]
   snippets: Snippet[]
   aliases: Record<string, string>
   pins: string[]
   hidden: string[]
   /** How many of each are listed. */
-  limits: { results: number; recent: number; windows: number; files: number; clips: number; emoji: number }
-  general: { autostart: boolean; hideOnBlur: boolean; toast: number; shell: string; editor: string }
+  limits: { results: number; recent: number; windows: number; files: number }
+  general: { autostart: boolean; update: boolean; hideOnBlur: boolean; toast: number; shell: string; editor: string }
 }
 
 type Loose<T> = T extends unknown[] | ((...args: any[]) => unknown) ? T : T extends object ? { [K in keyof T]?: Loose<T[K]> } : T
@@ -79,7 +68,7 @@ export type Item = {
   id: string
   title: string
   subtitle?: string
-  /** Emoji, symbol:<name>, image URL, #colour, app:<id>, file:<path>, clip:<id>, emoji:<file>, wall:<id> or zone:<x,y,w,h>. */
+  /** Emoji, symbol:<name>, image URL, #colour, app:<id>, file:<path>, image:<path>, clip:<id>, picture:<id>, window:<hwnd> or zone:<x,y,w,h>. */
   icon?: string
   /** Colour in place of a picture that's still loading. */
   tint?: string
@@ -94,9 +83,10 @@ export type Item = {
   rank?: number
   /** Columns in a grid. */
   span?: number
+  /** Of its row, in place of look.sizes.row. */
+  height?: number
   /** Keep out of recents. */
   fleeting?: boolean
-  clip?: Clip
   preview?: (el: HTMLElement) => void | (() => void)
   actions: Action[]
 }
@@ -117,22 +107,22 @@ export type Clip = {
 }
 
 export type Tab = { id: string; name: string }
-export type Swatch = { name: string; colour: string; on: boolean; run: () => void }
+export type Grid = { columns: number; rows: number; width?: number; ratio?: number }
 
 /** A source whose prefix starts the query is searched alone. */
 export type Source = {
   id: string
   name: string
   symbol: SymbolName
-  /** Runs once, when its module is turned on. */
-  start?: () => Promise<void>
-  tabs?: Tab[]
-  /** Colour buttons after the tabs. */
-  swatches?: Swatch[]
-  /** Size of its grid, if it's in `grids`. width is for the whole launcher, ratio is width by height of a cell. */
-  grid?: { columns: number; rows: number; width?: number; ratio?: number }
+  /** Listed in the bar without being named in `views`. */
+  button?: boolean
+  tabs?: Tab[] | ((text: string) => Tab[])
+  /** Draws after the tabs. */
+  head?: (el: HTMLElement, text: string) => void | (() => void)
   /** Said when the list is empty, or next to the tabs. */
-  note?: string
+  note?: string | ((text: string) => string)
+  /** Cells in place of rows. width is for the whole launcher, ratio is width by height of a cell. true takes look.sizes.cell. */
+  grid?: boolean | Grid
   find?: (text: string, tab: string) => Item[]
   load?: (text: string, tab: string) => Promise<Item[]>
 }

@@ -13,7 +13,7 @@
   const h = $derived(Math.round((w * 9) / 16))
   const fit = $derived(Math.floor(((innerWidth.current! - 128) / cfg.now.look.scale - 20 + GAP) / (w + GAP)))
   const columns = $derived(Math.max(1, Math.min(5, fit, session.items.length)))
-  const cells = $derived(arrange(session.idle ? session.items : [], columns * (w + GAP) - GAP, { row: h, gap: GAP, label: 0, cell: w, image: 0, icon: 0, max: 0, window: w }, { w, h }))
+  const cells = $derived(arrange(session.idle ? session.items : [], columns * (w + GAP) - GAP, { row: h, gap: GAP, label: 0, cell: w, icon: 0, max: 0, window: w }, { w, h }))
   const at = $derived(cells.boxes[session.index])
 
   /** Outer corners match the card. */

@@ -1,22 +1,26 @@
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
-import { MODULES } from '../sources/index.ts'
 import { STYLES } from '../styles/index.ts'
 import { call, listen, native } from './api.ts'
 import { scripted } from './catalog.svelte.ts'
 import type { Curve } from './curve.ts'
+import { loadEmoji } from './emoji.ts'
 import { ask, copy, hooks, host, log, paste, report, toast, told } from './host.svelte.ts'
 import { trigger } from './hotkeys.ts'
 import { repairMotion, toCurve } from './motion.ts'
-import { cfg, merge, registry, unknown } from './settings.svelte.ts'
+import { match } from './rank.ts'
+import { cfg, merge, readWallpaper, registry, unknown } from './settings.svelte.ts'
+import { colorForms, parseColor } from './text.ts'
 import { isHex, THEMES } from './themes.ts'
 import type { Action, Clip, Config, Item, Outcome, Source, Style, Theme } from './types.ts'
+import { imageOf } from '../ui/images.ts'
 
-type Hook = 'open' | 'close' | 'query' | 'select' | 'run'
+type Hook = 'open' | 'close' | 'source' | 'query' | 'select' | 'run' | 'clip' | 'reload'
 type ScriptItem = Omit<Item, 'id' | 'actions'> & { id?: string; run?: Action['run']; actions?: Action[] }
 type Copied = Clip & { full: () => Promise<string> }
-type ScriptSource = Partial<Pick<Source, 'name' | 'symbol' | 'tabs' | 'grid'>> & {
+type ScriptSource = Partial<Pick<Source, 'name' | 'symbol' | 'button' | 'grid' | 'tabs' | 'head' | 'note'>> & {
   prefix?: string
-  shape?: string
+  /** Groups to lay out differently while it's open. */
+  layout?: Record<string, string[]>
   items?: (text: string, tab: string) => ScriptItem[] | Promise<ScriptItem[]>
 }
 /** Parts inside a row also get the item. */
@@ -40,11 +44,17 @@ export const scriptParts = {
 let filters: Filter[] = $state.raw([])
 export const filtered: Filter = (items, query, source) => filters.reduce((list, fn) => fn(list, query, source), items)
 
-const hookFns: Record<Hook, ((value: any) => void)[]> = { open: [], close: [], query: [], select: [], run: [] }
+const hookFns: Record<Hook, ((value: any) => void)[]> = { open: [], close: [], source: [], query: [], select: [], run: [], clip: [], reload: [] }
 const copyFns: ((clip: Copied) => unknown)[] = []
 let timers: ReturnType<typeof setInterval>[] = []
 
-export const transforms: [string, (text: string) => string | Promise<string>][] = []
+/** Picture in a folder a script asked for. colours: 0xRRGGBB and the share of the picture, largest first. */
+type Picture = { id: string; path: string; width: number; height: number; size: number; at: number; colours: [number, number][] }
+type Library = { list: Picture[]; left: number; refresh: () => Promise<void> }
+let libraries: { folders: string[]; read: () => Promise<void>; own: Library }[] = []
+const watchPictures = () => call('pictures_watch', { folders: libraries.flatMap((l) => l.folders) })
+
+let recording = false
 
 /** Reports errors in user code instead of throwing. */
 function guard<T>(file: string, work: () => T | Promise<T>): Promise<T | undefined> {
@@ -72,7 +82,7 @@ export const fire = (hook: Hook, value?: unknown) => hookFns[hook].forEach((fn) 
 function asItem(raw: ScriptItem, id: string): Item {
   if (typeof raw?.title !== 'string') throw new Error('An item needs a title')
   const { run, ...item } = raw
-  return { kind: 'Script', icon: 'symbol:extension', ...item, id, actions: run ? [{ label: 'Run', run }] : (raw.actions ?? []) }
+  return { icon: 'symbol:extension', ...item, id, actions: run ? [{ label: 'Run', run }] : (raw.actions ?? []) }
 }
 
 const whole = (raw: ScriptItem): raw is Item => !!raw?.id && !!raw.actions && !raw.run
@@ -94,11 +104,6 @@ function check(file: string, value: Config) {
   const wrong = (what: string) => report(what, file)
   for (const path of unknown(value)) wrong(`there is no option ${path}`)
   if (value.style && !(value.style in { ...STYLES, ...registry.styles })) wrong(`there is no style "${value.style}"`)
-  for (const name of value.modules ?? []) if (!(name in MODULES)) wrong(`there is no module "${name}"`)
-  for (const to of Object.values(value.hotkeys ?? {})) {
-    const module = typeof to === 'string' && to in MODULES
-    if (module && !cfg.now.modules.includes(to) && !(to in sources)) wrong(`a hotkey opens "${to}", which has to be in modules first`)
-  }
   const themes = { ...THEMES, ...registry.themes, wallpaper: 0 }
   for (const name of [value.look?.theme].flat()) if (name && typeof name === 'string' && !(name in themes)) wrong(`there is no theme "${name}"`)
   repairMotion(value.motion, registry.curves, wrong)
@@ -117,22 +122,26 @@ function override(file: string, value: Config) {
 }
 
 function api(file: string) {
-  const items = (out: ScriptItem[] | undefined, id: string) => (out ?? []).map((i, n) => ({ ...asItem(i, `code:${i.id ?? `${id}/${n}`}`), fleeting: !i.id }))
+  const items = (out: ScriptItem[] | undefined, id: string) => (out ?? []).map((i, n) => ({ ...asItem(i, `code:${i.id ?? `${id}/${n}`}`), fleeting: true }))
+  const safe = <T>(value: T, or: unknown): T => (typeof value === 'function' ? (((...args: unknown[]) => guardNow(file, () => value(...args), or)) as T) : value)
   return {
     command(raw: ScriptItem) {
-      const item = asItem(raw, `code:${raw.id ?? `${file}/${raw.title}`}`)
+      const item = asItem({ kind: 'Command', ...raw }, `code:${raw.id ?? `${file}/${raw.title}`}`)
       scripted.items = [...scripted.items.filter((i) => i.id !== item.id), item]
     },
     provider(fn: (query: string) => ScriptItem[] | Promise<ScriptItem[]>) {
       scripted.providers.push(async (query) => (await guard(file, async () => items(await fn(query), file))) ?? [])
     },
     /** With the id of a built-in source, changes that one. */
-    source(id: string, { items: list, prefix, shape, ...rest }: ScriptSource) {
+    source(id: string, { items: list, prefix, layout, ...own }: ScriptSource) {
       const load = async (text: string, tab: string) => (await guard(file, async () => items(await list!(text, tab), `${file}/${id}`))) ?? []
-      sources = { ...sources, [id]: { ...sources[id], ...rest, ...(list && { load, find: undefined }) } }
+      const drawn = { ...(own.tabs && { tabs: safe(own.tabs, []) }), ...(own.note && { note: safe(own.note, '') }), ...(own.head && { head: safe(own.head, undefined) }) }
+      sources = { ...sources, [id]: { ...sources[id], ...own, ...drawn, ...(list && { load, find: undefined }) } }
       if (prefix !== undefined) override(file, { prefixes: { [id]: prefix } })
-      if (shape) override(file, { shapes: { [id]: shape } })
+      if (layout) override(file, { layout: Object.fromEntries(Object.entries(layout).map(([group, parts]) => [`${group}:${id}`, parts])) })
     },
+    /** What a source shows has changed. Without a name, whichever is open. */
+    refresh: (id?: string) => hooks.refresh(id),
     /** Last say over every list: drop, reorder or change what's in it. */
     results(fn: (items: Item[], query: string, source: string) => ScriptItem[]) {
       const own: Filter = (list, query, source) =>
@@ -159,9 +168,6 @@ function api(file: string) {
     /** An SVG path in the 0 -960 960 960 box of Material Symbols. */
     symbol(name: string, path: string) {
       registry.symbols = { ...registry.symbols, [name]: path }
-    },
-    transform(name: string, fn: (text: string) => string | Promise<string>) {
-      transforms.push([name, fn])
     },
     onCopy(fn: (clip: Copied) => unknown) {
       copyFns.push((clip) => guard(file, () => fn(clip)))
@@ -193,8 +199,53 @@ function api(file: string) {
       read: () => call<string>('clipboard_read'),
       write: (text: string) => call('copy_text', { text: String(text), paste: false }),
       paste: (text: string) => paste(String(text)),
-      history: (query = '', limit = 50) => call<Clip[]>('clips_search', { query, kind: '', limit }),
+      image: (path: string, paste = false) => call('copy_image', { path, paste }),
+      /** Starts the history. Without this nothing is kept. */
+      record(options: object = {}) {
+        recording = true
+        void call('clips_record', { options }).catch((e) => report(e, file))
+      },
+      history: (query = '', { kind = '', limit = 200 } = {}) => call<Clip[]>('clips_search', { query, kind, limit }),
+      full: (id: number) => call<string>('clip_text', { id }),
+      use: (id: number, { plain = false, paste = true } = {}) => call('clip_use', { id, plain, paste }),
+      update: (id: number, text: string) => call('clip_update', { id, text }),
+      pin: (id: number, pinned = true) => call('clip_pin', { id, pinned }),
+      remove: (id: number) => call('clip_delete', { id }),
+      /** Returns how many. Pinned ones stay. */
+      clear: () => call<number>('clips_clear'),
     },
+    /** Every picture in these folders, with small copies and main colours made in the background. */
+    pictures(folders: string[], changed: (library: Library) => void = () => {}) {
+      const own: Library = { list: [], left: 0, refresh: watchPictures }
+      const read = async () => {
+        own.list = await call<Picture[]>('pictures_list', { folders })
+        await guard(file, () => changed(own))
+      }
+      libraries.push({ folders, read, own })
+      void read()
+      if (!loading.size) void watchPictures()
+      return own
+    },
+    async wallpaper(path: string, { here = false, fit = null as string | null } = {}) {
+      await call('wallpaper_set', { path, here, fit })
+      // Windows needs a moment to convert it.
+      if (cfg.now.look.theme === 'wallpaper') setTimeout(() => void readWallpaper(), 1500)
+    },
+    files: {
+      list: (path: string) => call('folder_list', { path }),
+      read: (path: string) => call<string>('file_read', { path }),
+      write: (path: string, text: string) => call('file_write', { path, text: String(text) }),
+    },
+    emoji: loadEmoji,
+    /** How well `query` fits `text`, up to 100, and which letters. Null if it doesn't. */
+    match,
+    /** #hex, rgb(), hsl() and oklch() of a colour, or null. */
+    colour(text: string) {
+      const rgb = parseColor(text)
+      return rgb && colorForms(rgb)
+    },
+    /** Address of the picture behind an icon, for <img>. */
+    image: imageOf,
     store: {
       get: (key: string, or: unknown = null) => JSON.parse(localStorage.getItem(`code:${key}`) ?? 'null') ?? or,
       set: (key: string, value: unknown) => localStorage.setItem(`code:${key}`, JSON.stringify(value)),
@@ -210,6 +261,14 @@ function api(file: string) {
     send: (keys: string) => call('keys_send', { keys }),
     type: (text: string) => call('keys_type', { text }),
     query: (text: string) => void (host.query = text),
+    back: () => hooks.back(),
+    get state() {
+      const { source, item } = hooks.state()
+      return { open: host.open, query: host.query, source, item }
+    },
+    get sources() {
+      return Object.fromEntries(Object.values(hooks.state().sources).map(({ id, name, symbol }) => [id, { name, symbol, prefix: cfg.now.prefixes[id] ?? '' }]))
+    },
     toast,
     ask,
     copy,
@@ -271,10 +330,13 @@ async function runFile(name: string, source: string) {
 
 export async function loadScripts() {
   const files = await call<{ name: string; source: string }[]>('code_list')
+  fire('reload')
   timers.forEach(clearInterval)
   timers = []
   Object.values(hookFns).forEach((list) => (list.length = 0))
-  copyFns.length = transforms.length = 0
+  copyFns.length = 0
+  libraries = []
+  recording = false
   Object.assign(scripted, { items: [], providers: [], scorers: [] })
   Object.assign(registry, { curves: {}, themes: {}, styles: {}, symbols: {} })
   sources = {}
@@ -295,6 +357,8 @@ export async function loadScripts() {
   held = false
   publish()
   await plugins
+  if (!recording) void call('clips_record', { options: null })
+  void watchPictures()
   for (const [file, value] of unchecked.splice(0)) check(file, value)
 }
 
@@ -302,7 +366,14 @@ export async function startScripts() {
   let queue = Promise.resolve()
   const reload = () => (queue = queue.then(loadScripts, loadScripts))
   await listen('code', reload)
+  await listen<number>('pictures', (left) => {
+    for (const { own, read } of libraries) {
+      own.left = left
+      void read()
+    }
+  })
   await listen<{ id: number; fresh: boolean }>('clip', async ({ id, fresh }) => {
+    fire('clip')
     if (!fresh || !copyFns.length) return
     const clip = (await call<Clip[]>('clips_search', { query: '', kind: '', limit: 200 })).find((c) => c.id === id)
     if (!clip) return

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{mpsc, Mutex},
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 
 use notify::{RecursiveMode, Watcher};
@@ -13,11 +13,11 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-const CONFIG_JS: &str = include_str!("../../examples/config.js");
-const STYLE_CSS: &str = include_str!("../../examples/style.css");
-const TYPES: &str = include_str!("../../docs/alula.d.ts");
+const CONFIG_JS: &str = include_str!("../starter/config.js");
+const STYLE_CSS: &str = include_str!("../starter/style.css");
+const TYPES: &str = include_str!("../starter/alula.d.ts");
 /// Lets VS Code check config.js and the plugins against alula.d.ts.
-const JSCONFIG: &str = include_str!("../../examples/jsconfig.json");
+const JSCONFIG: &str = include_str!("../starter/jsconfig.json");
 /// Tried in this order when general.editor is empty. They open the whole folder, for the types.
 const EDITORS: [&str; 4] = ["code", "code-insiders", "codium", "cursor"];
 
@@ -40,7 +40,7 @@ impl Store {
             Some(home) => (PathBuf::from(&home).join("config"), PathBuf::from(&home).join("data")),
             None => (app.path().config_dir()?.join("Alula"), app.path().local_data_dir()?.join("Alula")),
         };
-        for dir in [config.join("plugins"), config.join("emojis"), data.join("clips"), data.join("icons")] {
+        for dir in [config.join("plugins"), data.join("clips"), data.join("icons")] {
             fs::create_dir_all(dir)?;
         }
         for (name, body) in [("config.js", CONFIG_JS), ("style.css", STYLE_CSS), ("jsconfig.json", JSCONFIG)] {
@@ -62,22 +62,22 @@ impl Store {
         self.get(pointer).as_bool().unwrap_or(false)
     }
 
-    pub fn module(&self, name: &str) -> bool {
-        self.strings("/modules").iter().any(|m| m == name)
-    }
-
     pub fn strings(&self, pointer: &str) -> Vec<String> {
         serde_json::from_value(self.get(pointer)).unwrap_or_default()
     }
 
-    /// `~` is the user folder. The shell APIs don't take forward slashes.
-    pub fn paths(&self, pointer: &str) -> Vec<PathBuf> {
+    /// `~` is the user folder, anything relative starts in the config folder. The shell APIs don't take forward slashes.
+    pub fn full(&self, path: &str) -> PathBuf {
         let home = env::var("USERPROFILE").unwrap_or_default();
-        let full = |p: String| match p.strip_prefix('~') {
+        let path = match path.strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("{home}{rest}"),
-            _ => p,
+            _ => path.into(),
         };
-        self.strings(pointer).into_iter().map(|p| PathBuf::from(full(p).replace('/', "\\"))).collect()
+        self.config.join(path.replace('/', "\\"))
+    }
+
+    pub fn paths(&self, pointer: &str) -> Vec<PathBuf> {
+        self.strings(pointer).iter().map(|p| self.full(p)).collect()
     }
 }
 
@@ -151,20 +151,56 @@ pub fn config_dir(store: State<Store>) -> String {
     store.config.to_string_lossy().into_owned()
 }
 
-#[tauri::command(async)]
-pub fn emoji_custom(store: State<Store>) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(store.config.join("emojis"))
-        .into_iter()
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Entry {
+    name: String,
+    path: String,
+    dir: bool,
+    size: u64,
+    /// Milliseconds since 1970.
+    at: u64,
+}
+
+fn entries(folder: &Path) -> std::io::Result<Vec<Entry>> {
+    let mut list: Vec<Entry> = fs::read_dir(folder)?
         .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| {
-            let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
-            ["png", "jpg", "jpeg", "gif", "webp"].contains(&ext.as_str())
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            let at = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            Some(Entry {
+                name: e.file_name().to_string_lossy().into_owned(),
+                path: e.path().to_string_lossy().into_owned(),
+                dir: meta.is_dir(),
+                size: meta.len(),
+                at,
+            })
         })
         .collect();
-    names.sort();
-    names
+    list.sort_by_cached_key(|e| e.name.to_lowercase());
+    Ok(list)
+}
+
+fn at(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
+    move |e| format!("{}: {e}", path.display())
+}
+
+#[tauri::command(async)]
+pub fn folder_list(store: State<Store>, path: String) -> Result<Vec<Entry>, String> {
+    let path = store.full(&path);
+    entries(&path).map_err(at(&path))
+}
+
+#[tauri::command(async)]
+pub fn file_read(store: State<Store>, path: String) -> Result<String, String> {
+    let path = store.full(&path);
+    fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(at(&path))
+}
+
+/// Makes the folders on the way.
+#[tauri::command(async)]
+pub fn file_write(store: State<Store>, path: String, text: String) -> Result<(), String> {
+    let path = store.full(&path);
+    path.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&path, text)).map_err(at(&path))
 }
 
 /// Debounced.
@@ -177,10 +213,7 @@ pub fn watch(app: AppHandle) {
             if event.kind.is_access() {
                 return;
             }
-            let code = event.paths.iter().any(|p| {
-                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-                ext == "js" || ext == "css" || p.components().any(|c| c.as_os_str() == "emojis")
-            });
+            let code = event.paths.iter().any(|p| p.extension().is_some_and(|x| x == "js" || x == "css"));
             if code {
                 let _ = tx.send(());
             }
@@ -207,5 +240,27 @@ mod tests {
         assert!(found.is_file());
         assert_eq!(program(found.to_str().unwrap()), Some(found));
         assert_eq!(program("no-such-editor"), None);
+    }
+
+    #[test]
+    fn paths_start_in_the_config_folder_or_at_home() {
+        let store = Store { config: "C:\\a".into(), data: "C:\\b".into(), settings: Mutex::new(Value::Null) };
+        assert_eq!(store.full("emojis/cat.png"), PathBuf::from("C:\\a\\emojis\\cat.png"));
+        assert_eq!(store.full("D:/x"), PathBuf::from("D:\\x"));
+        assert_eq!(store.full("~/y"), PathBuf::from(env::var("USERPROFILE").unwrap()).join("y"));
+        assert_eq!(store.full("~x"), PathBuf::from("C:\\a\\~x"));
+    }
+
+    #[test]
+    fn lists_a_folder_by_name() {
+        let dir = env::temp_dir().join(format!("alula-list-{}", std::process::id()));
+        fs::create_dir_all(dir.join("b")).unwrap();
+        fs::write(dir.join("C.txt"), "abc").unwrap();
+        fs::write(dir.join("a.txt"), "").unwrap();
+        let found: Vec<_> = entries(&dir).unwrap().into_iter().map(|e| (e.name, e.dir, e.size)).collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found[0], ("a.txt".into(), false, 0));
+        assert_eq!((found[1].0.as_str(), found[1].1), ("b", true));
+        assert_eq!(found[2], ("C.txt".into(), false, 3));
     }
 }

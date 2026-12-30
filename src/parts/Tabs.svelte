@@ -1,5 +1,10 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte.ts'
+
+  const head = (el: HTMLElement) => {
+    void session.stamp
+    return session.source.head!(el, session.text)
+  }
 </script>
 
 {#if session.tabs.length}
@@ -7,13 +12,7 @@
     {#each session.tabs as t (t.id)}
       <button role="tab" tabindex="-1" aria-selected={session.shownTab === t.id} class={{ on: session.shownTab === t.id }} onclick={() => (session.tab = t.id)}>{t.name}</button>
     {/each}
-    {#if session.source.note && session.items.length}<span class="note">{session.source.note}</span>{/if}
-    {#if session.source.swatches}
-      <span class="swatches">
-        {#each session.source.swatches as s (s.name)}
-          <button tabindex="-1" title={s.name} aria-label={s.name} aria-pressed={s.on} class={{ on: s.on }} onclick={s.run}><i style:background={s.colour}></i></button>
-        {/each}
-      </span>
-    {/if}
+    {#if session.note && session.items.length}<span class="note">{session.note}</span>{/if}
+    {#if session.source.head}{#key session.source.id}<div class="head" {@attach head}></div>{/key}{/if}
   </div>
 {/if}

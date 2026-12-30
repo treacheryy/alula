@@ -9,8 +9,7 @@
   import { session } from '../lib/session.svelte.ts'
   import { cfg, paint } from '../lib/settings.svelte.ts'
   import Group from '../parts/Group.svelte'
-  import { MODULES } from '../sources/index.ts'
-  import { ripple } from '../ui/ripple.ts'
+  import type { Grid } from '../lib/types.ts'
 
   type Opened = { view: string; glass: boolean; x: number; y: number; width: number; height: number }
 
@@ -23,7 +22,6 @@
 
   const look = $derived(cfg.now.look)
 
-  type Grid = NonNullable<typeof session.wide>
   const across = (g: Grid) => g.width ?? look.width
   const down = (g: Grid) => (g.rows * across(g)) / g.columns / (g.ratio ?? 1)
 
@@ -34,7 +32,7 @@
   $effect(() => {
     const { sizes, width, scale } = look
     const overview = cfg.now.layout.window?.includes('overview') ? 5 * (sizes.window + 5) + 15 : 0
-    const grids = cfg.now.grids.flatMap((id) => session.sources[id]?.grid ?? [])
+    const grids = Object.values(session.sources).flatMap((s) => (typeof s.grid === 'object' ? s.grid : []))
     void call('resize', {
       width: Math.max(width, overview, ...grids.map(across)) * scale + PAD * 2,
       height: (Math.max(sizes.max, ...grids.map(down)) + 170) * scale + PAD * 2,
@@ -47,11 +45,6 @@
 
   $effect(() => {
     if (running.ready) bind(session.sources)
-  })
-
-  const started = new Set<string>()
-  $effect(() => {
-    for (const id of cfg.now.modules) if (!started.has(id)) void (started.add(id), MODULES[id]?.start?.())
   })
 
   $effect(() => {
@@ -88,6 +81,8 @@
       shot.src = host.glass.url
       await Promise.race([shot.decode().catch(() => {}), new Promise((r) => setTimeout(r, 80))])
     }
+    // A source with its rows already in opens at its full height.
+    if (session.source.id !== 'search') await Promise.race([session.load(), new Promise((r) => setTimeout(r, 80))])
     await tick()
     // Flush layout before transitions are allowed again.
     void el.offsetHeight
@@ -151,7 +146,7 @@
 <main
   class="alula"
   style:padding="{PAD}px"
-  onpointerdown={(e) => (e.target === e.currentTarget || e.target === el ? close() : look.ripple && ripple(e))}
+  onpointerdown={(e) => (e.target === e.currentTarget || e.target === el) && close()}
   onmousedown={(e) => (e.target as Element).closest(`${FIELDS}, .page, .preview`) || e.preventDefault()}
 >
   <div

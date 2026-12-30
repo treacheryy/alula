@@ -1,8 +1,5 @@
 import { answer, everything, everythingLate, files, pool, shell, web } from '../lib/catalog.svelte.ts'
 import type { Source } from '../lib/types.ts'
-import { clipboard } from './clipboard.ts'
-import { emoji } from './emoji.svelte.ts'
-import { wallpapers } from './wallpapers.svelte.ts'
 
 const list: Source[] = [
   { id: 'search', name: 'Search', symbol: 'search', find: everything, load: everythingLate },
@@ -17,6 +14,3 @@ const list: Source[] = [
 ]
 
 export const SOURCES: Record<string, Source> = Object.fromEntries(list.map((s) => [s.id, s]))
-
-/** Off until `modules` in config.js names them. */
-export const MODULES: Record<string, Source> = { clipboard, emoji, wallpapers }

@@ -3,7 +3,9 @@
 
   let row = $state<HTMLElement>()
   $effect(() => {
-    row?.children[session.chip]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const [first, on] = [0, session.chip].map((i) => row?.children[i] as HTMLElement | undefined)
+    // scrollIntoView would also scroll a page the launcher is framed in.
+    if (first && on) row!.scrollTo(on.offsetLeft - first.offsetLeft, on.offsetTop - first.offsetTop)
   })
 </script>
 
