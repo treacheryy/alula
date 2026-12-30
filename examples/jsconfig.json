@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "strictNullChecks": true,
+    "target": "esnext",
+    "module": "esnext",
+    "moduleDetection": "force"
+  },
+  "include": ["alula.d.ts", "config.js", "plugins/*.js"]
+}

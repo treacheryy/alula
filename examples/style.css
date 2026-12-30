@@ -1,0 +1,19 @@
+/*
+  Your CSS. It wins over the CSS of the style.
+
+  Every part and group has its name as its class, such as .panel .bar .input .results .row .icon .title.
+  The selected row is .row.on, in a grid it is .cell.on. The highlight that moves behind it is .mark.
+
+  Colours   --bg --text --accent --on-accent --dim --line --raise --lift
+  Material  --surface --primary --primary-container --secondary-container --outline and the rest of the roles
+  Motion    --ease-select --time-select --ease-view --time-view
+*/
+
+/* A thinner frame:
+.panel { border-color: var(--line); }
+*/
+
+/* An accent bar in place of the filled row:
+.mark { background: var(--raise); box-shadow: inset 4px 0 var(--accent); }
+.row.on { color: inherit; }
+*/

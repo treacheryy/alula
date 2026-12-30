@@ -1,0 +1,38 @@
+{
+  "name": "alula",
+  "version": "0.1.0",
+  "description": "Launcher for Windows, set up in code",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "prebuild": "node scripts/twemoji.mjs",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "pretest": "npm run build",
+    "test": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
+    "app": "node scripts/twemoji.mjs && tauri dev",
+    "dist": "node scripts/dist.mjs",
+    "licenses": "node scripts/licenses.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/geologica": "^6.0.1",
+    "@fontsource-variable/google-sans-flex": "^6.0.1",
+    "@material/material-color-utilities": "^0.4.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-http": "^2.10.0",
+    "emojibase-data": "^18.0.0"
+  }
+}

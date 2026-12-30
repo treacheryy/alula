@@ -1,0 +1,5 @@
+node_modules
+dist
+public/twemoji
+src-tauri/target
+src-tauri/gen

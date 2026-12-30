@@ -1,0 +1,106 @@
+@import '@fontsource-variable/geologica/shrp.css';
+@import '@fontsource-variable/google-sans-flex/wght.css';
+
+:root {
+  --bg: #ffffff;
+  --text: #000000;
+  --accent: #000000;
+  --on-accent: #ffffff;
+  --solid: 100%;
+  --font: 'Geologica Variable', 'Segoe UI', sans-serif;
+  --mono: 'Cascadia Code', Consolas, monospace;
+  --dim: color-mix(in oklab, var(--text) 68%, var(--bg));
+  --line: color-mix(in srgb, var(--text) 11%, transparent);
+  --raise: color-mix(in srgb, var(--text) 6%, transparent);
+  --lift: color-mix(in srgb, var(--text) 12%, transparent);
+  --ease-select: ease-out;
+  --time-select: 0ms;
+  --ease-view: ease-out;
+  --time-view: 120ms;
+  font: 330 14px/1.4 var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--lift);
+  background-clip: content-box;
+  border: 3px solid transparent;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.tw {
+  height: 1.2em;
+  width: 1.2em;
+  vertical-align: -0.24em;
+  margin: 0 0.06em;
+}
+
+kbd {
+  font: 400 11px/1 var(--font);
+  color: var(--dim);
+}
+
+.clip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* middle of the search field */
+.window > * {
+  transform-origin: 50% 24px;
+}

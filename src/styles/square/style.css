@@ -1,0 +1,250 @@
+.panel {
+  --sheet: var(--bg);
+  width: var(--width);
+  border: 1px solid var(--text);
+  transition: width var(--time-view) var(--ease-view);
+  background: var(--bg);
+  font-variation-settings: 'SHRP' 100;
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 54px;
+  padding: 0 16px;
+}
+.input {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 350;
+}
+
+/* Prefix hints, gone once you type. */
+.views {
+  display: flex;
+  gap: 16px;
+}
+.input:not(:placeholder-shown) ~ .views button {
+  display: none;
+}
+.views {
+  font-size: 13px;
+  color: var(--dim);
+}
+.views button:hover {
+  color: var(--text);
+}
+.views b {
+  display: inline-block;
+  min-width: 17px;
+  margin-right: 5px;
+  background: var(--lift);
+  color: var(--text);
+  font-weight: 400;
+  text-align: center;
+}
+
+.tabs {
+  display: flex;
+  height: 32px;
+  padding: 0 7px;
+}
+.tabs button {
+  padding: 0 9px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs .on {
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--text);
+}
+
+.note {
+  align-self: center;
+  padding: 0 9px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.swatches {
+  display: flex;
+  margin-left: auto;
+}
+.tabs .swatches button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+  box-shadow: none;
+}
+.swatches i {
+  width: 14px;
+  height: 14px;
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+.swatches button:hover i {
+  scale: 1.25;
+}
+.swatches .on i {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.content {
+  display: flex;
+}
+.content:has(> .results:not(.empty)) {
+  box-shadow: 0 -1px var(--text);
+}
+.results {
+  flex: 1;
+  min-width: 0;
+}
+.preview {
+  flex: 0 0 46%;
+  border-left: 1px solid var(--line);
+}
+
+.label {
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+}
+.row:not(.on):hover {
+  background: var(--raise);
+}
+.mark {
+  --sheet: var(--accent);
+  background: var(--accent);
+}
+.on {
+  --sheet: transparent;
+}
+.row.on,
+.cell.on {
+  color: var(--on-accent);
+}
+.title {
+  flex: 0 1 auto;
+}
+.title b {
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.title.big {
+  font-size: 20px;
+}
+.subtitle,
+.kind {
+  font-size: 13px;
+  color: var(--dim);
+}
+.on > .subtitle,
+.on > .kind {
+  color: inherit;
+  opacity: 0.72;
+}
+.subtitle {
+  flex: 1 1 0;
+}
+.kind {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+}
+.content:has(> .preview) :is(.kind, .subtitle) {
+  display: none;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+}
+.cell:not(.on):hover {
+  background: var(--raise);
+}
+
+.thumb {
+  position: absolute;
+  inset: 3px;
+}
+.cell:has(> .thumb):not(.on):hover {
+  background: var(--lift);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 36px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.foot:empty {
+  display: none;
+}
+.name {
+  flex: none;
+  max-width: 45%;
+}
+.name small {
+  margin-left: 10px;
+  font-size: inherit;
+  color: var(--dim);
+}
+/* Actions that don't fit wrap onto a hidden line. Tab scrolls to them. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  min-width: 0;
+  height: 35px;
+  overflow: hidden;
+}
+.actions button {
+  height: 35px;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.actions button:hover,
+.actions .on {
+  color: var(--text);
+}
+.actions .on {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+.actions .armed {
+  color: #e5484d;
+}
+.actions kbd {
+  display: inline-block;
+  margin-left: 6px;
+}
+
+.toast {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 36px;
+  padding: 0 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  line-height: 36px;
+}

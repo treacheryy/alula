@@ -1,0 +1,92 @@
+{
+  "style": "square",
+  "modules": [],
+  "look": {
+    "theme": "",
+    "accent": "",
+    "palette": "auto",
+    "font": "",
+    "placeholder": "Search",
+    "scale": 1,
+    "width": 720,
+    "place": "upper",
+    "monitor": "cursor",
+    "glass": 0,
+    "icons": "sharp",
+    "ripple": false,
+    "sizes": { "row": 40, "gap": 0, "label": 30, "cell": 48, "image": 0, "icon": 22, "max": 440, "window": 236 }
+  },
+  "layout": {},
+  "shapes": {},
+  "search": ["calc", "windows", "apps", "actions", "snippets", "links", "files", "web"],
+  "home": ["timers", "pins", "recent", "windows"],
+  "grids": ["emoji", "wallpapers"],
+  "views": ["clipboard", "emoji", "wallpapers", "files", "actions"],
+  "prefixes": {
+    "clipboard": ";",
+    "emoji": ":",
+    "wallpapers": "@",
+    "actions": "/",
+    "apps": ">",
+    "files": "~",
+    "calc": "=",
+    "shell": "$",
+    "web": "?"
+  },
+  "hotkeys": {
+    "Alt+Space": "search",
+    "Alt+Shift+V": "clipboard",
+    "Alt+Shift+E": "emoji",
+    "Alt+Shift+W": "wallpapers"
+  },
+  "keys": {
+    "ArrowDown": "down",
+    "ArrowUp": "up",
+    "ArrowLeft": "left",
+    "ArrowRight": "right",
+    "PageDown": "pageDown",
+    "PageUp": "pageUp",
+    "Enter": "run",
+    "Tab": "nextAction",
+    "Shift+Tab": "previousAction",
+    "Ctrl+Tab": "nextTab",
+    "Ctrl+Shift+Tab": "previousTab",
+    "Escape": "back",
+    "Ctrl+1": "search",
+    "Ctrl+2": "clipboard",
+    "Ctrl+3": "emoji",
+    "Ctrl+4": "wallpapers",
+    "Ctrl+,": "edit"
+  },
+  "motion": { "feel": "Plain", "speed": 1, "respectSystem": true, "moments": {} },
+  "clipboard": {
+    "on": true,
+    "images": true,
+    "ocr": true,
+    "keep": 500,
+    "days": 30,
+    "ignore": ["KeePass.exe", "KeePassXC.exe", "1Password.exe", "Bitwarden.exe"]
+  },
+  "emoji": { "tone": 0, "art": "twemoji" },
+  "files": {
+    "on": true,
+    "roots": [],
+    "skip": ["node_modules", "target", "dist", "build", "__pycache__", "venv", "AppData", "$RECYCLE.BIN"]
+  },
+  "wallpapers": { "folders": [], "columns": 4, "rows": 3, "width": 960, "sort": "colour", "fit": "fill" },
+  "links": [
+    { "key": "g", "name": "Google", "url": "https://www.google.com/search?q=%s" },
+    { "key": "d", "name": "DuckDuckGo", "url": "https://duckduckgo.com/?q=%s" },
+    { "key": "yt", "name": "YouTube", "url": "https://www.youtube.com/results?search_query=%s" },
+    { "key": "gh", "name": "GitHub", "url": "https://github.com/search?q=%s" },
+    { "key": "w", "name": "Wikipedia", "url": "https://en.wikipedia.org/w/index.php?search=%s" },
+    { "key": "m", "name": "Google Maps", "url": "https://www.google.com/maps/search/%s" },
+    { "key": "npm", "name": "npm", "url": "https://www.npmjs.com/search?q=%s" }
+  ],
+  "snippets": [{ "key": "today", "name": "Today's date", "text": "{date}" }],
+  "aliases": {},
+  "pins": [],
+  "hidden": [],
+  "limits": { "results": 14, "recent": 7, "windows": 10, "files": 6, "clips": 200, "emoji": 200 },
+  "general": { "autostart": true, "hideOnBlur": true, "toast": 2600, "shell": "powershell", "editor": "" }
+}

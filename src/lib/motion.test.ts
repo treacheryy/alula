@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest'
+import { bez, fromCss, isCurve, sampler, settle, spring, toCss } from './curve.ts'
+import { drop, stage } from './liquid.ts'
+import { bake, BOUNCE, CURVES, defaultMotion, FEELS, glide, repairMotion, toCurve } from './motion.ts'
+
+test('every curve starts at 0 and ends at 1', () => {
+  for (const [name, curve] of Object.entries(CURVES)) {
+    const at = sampler(curve)
+    expect(at(0), name).toBeCloseTo(0, 3)
+    expect(at(1), name).toBeCloseTo(1, 3)
+    expect(isCurve(curve), name).toBe(true)
+  }
+})
+
+test('bezier matches the CSS ease curve', () => {
+  const ease = sampler(bez(0.25, 0.1, 0.25, 1))
+  expect(ease(0.5)).toBeCloseTo(0.8024, 3)
+  expect(sampler(bez(0, 0, 1, 1))(0.3)).toBeCloseTo(0.3, 5)
+})
+
+test('springs overshoot only when underdamped', () => {
+  const peak = (c: ReturnType<typeof spring>) => Math.max(...Array.from({ length: 200 }, (_, i) => sampler(c)(i / 200)))
+  expect(peak(spring(300, 10))).toBeGreaterThan(1.2)
+  expect(peak(spring(300, 60))).toBeLessThanOrEqual(1)
+  expect(settle({ stiffness: 300, damping: 30, mass: 1 })).toBeLessThan(1)
+})
+
+test('css round trip', () => {
+  expect(toCss(bez(0.16, 1, 0.3, 1))).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
+  expect(fromCss('cubic-bezier(.16,1,.3,1)')).toEqual(bez(0.16, 1, 0.3, 1))
+  expect(fromCss('0.2, 0, 0, 1')).toEqual(bez(0.2, 0, 0, 1))
+  expect(fromCss('cubic-bezier(2,0,0,1)')).toBeNull()
+  expect(fromCss('ease')).toBeNull()
+  expect(fromCss('spring(220, 14)')).toEqual(spring(220, 14))
+  expect(toCss(BOUNCE)).toMatch(/^linear\(0, .* 1\)$/)
+})
+
+test('baked frames end at rest when entering and away when leaving', () => {
+  const { open, close } = FEELS.Fade
+  const last = (f: Keyframe[]) => f[f.length - 1]
+  expect(last(bake(open)).opacity).toBeCloseTo(1)
+  expect(bake(open)[0].opacity).toBeCloseTo(0)
+  expect(last(bake(close, true)).opacity).toBeCloseTo(0)
+  expect(bake(close, true)[0].opacity).toBeCloseTo(1)
+})
+
+test('broken motion settings are repaired', () => {
+  expect(repairMotion(null)).toEqual(defaultMotion())
+  const fixed = repairMotion({ speed: 'fast', moments: { open: { duration: 99999, curve: { kind: 'bezier', knots: [] }, tracks: [{ prop: 'nope', away: 1 }, { prop: 'y', away: 5 }] } } })
+  expect(fixed.speed).toBe(1)
+  expect(fixed.moments.open.duration).toBe(5000)
+  expect(fixed.moments.open.curve).toEqual(FEELS.Plain.open.curve)
+  expect(fixed.moments.open.tracks).toEqual([{ prop: 'y', away: 5, start: 0, span: 1 }])
+  expect(fixed.moments.close).toEqual(FEELS.Plain.close)
+})
+
+test('curves can be functions, names or CSS text', () => {
+  const stairs = toCurve((t: number) => Math.floor(t * 5) / 5)!
+  expect(sampler(stairs)(0.5)).toBeCloseTo(0.4)
+  expect(toCurve('Bounce')).toBe(BOUNCE)
+  expect(toCurve('Stairs', { Stairs: stairs })).toBe(stairs)
+  expect(toCurve('cubic-bezier(.16,1,.3,1)')).toEqual(bez(0.16, 1, 0.3, 1))
+  for (const bad of ['Nope', () => NaN, () => { throw 0 }, {}]) expect(toCurve(bad)).toBeNull()
+})
+
+test('mistakes in motion settings are named', () => {
+  const wrong: string[] = []
+  const run = () => {}
+  const fixed = repairMotion({ feel: 'Liquide', moments: { opn: {}, open: { curve: 'spring(130, 19, 0.2)', tracks: [{ prop: 'z', away: 1 }] }, close: { run }, list: { curve: 'Nope' } } }, {}, (w) => wrong.push(w))
+  expect(wrong.map((w) => /"(\w+)"|(curve)/.exec(w)?.slice(1).find(Boolean))).toEqual(['Liquide', 'opn', 'prop', 'curve'])
+  expect(fixed.moments.open.duration).toBeCloseTo(settle({ stiffness: 130, damping: 19, mass: 0.2 }) * 1000)
+  expect(fixed.moments.close.run).toBe(run)
+})
+
+test('every liquid frame has the same points, and the last one is the whole panel', () => {
+  // [percent, px] for x and y of each point
+  const points = (q: number) =>
+    [...drop(stage(q), 520, 24, 20).matchAll(/calc\(([-\d.]+)% \+ ([-\d.]+)px\)/g)].map((m) => [Number(m[1]), Number(m[2])])
+  const all = [0, 0.1, 0.3, 0.6, 1, 1.15].map(points)
+  expect(new Set(all.map((p) => p.length)).size).toBe(1)
+  const at = (p: number[], size: number) => (p[0] * size) / 100 + p[1]
+  const [xs, ys] = [0, 1].map((side) => all[4].filter((_, i) => i % 2 === side).map((p) => at(p, side ? 400 : 520)))
+  expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round)).toEqual([0, 520, 0, 400])
+})
+
+test('only Fade changes the opacity', () => {
+  const faded = Object.entries(FEELS).filter(([, f]) => Object.values(f).some((m) => m.tracks.some((t) => t.prop === 'opacity')))
+  expect(faded.map(([name]) => name)).toEqual(['Fade'])
+  for (const [name, f] of Object.entries(FEELS)) if (name !== 'None') expect(f.close.tracks.length, name).toBeGreaterThan(0)
+})
+
+test('the highlight stays short on a long way, in both directions', () => {
+  const row = (i: number) => ({ x: 0, y: i * 49, w: 500, h: 47 })
+  for (const [a, b] of [[0, 12], [12, 0], [3, 4], [4, 3]]) {
+    const at = glide(row(a), row(b), sampler(FEELS.Liquid.select.curve), 0.24)
+    const way = Array.from({ length: 101 }, (_, i) => at(i / 100))
+    expect(Math.max(...way.map((r) => r.h))).toBeLessThanOrEqual(47 * 1.5)
+    expect(way[0].y).toBeCloseTo(row(a).y)
+    expect(way[100].y).toBeCloseTo(row(b).y, 3)
+    expect(way[100].h).toBeCloseTo(47, 3)
+  }
+})

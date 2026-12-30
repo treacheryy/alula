@@ -1,0 +1,474 @@
+/* Sizes and curves from Material 3 Expressive, the way end-4's shell uses them. */
+.window {
+  --spatial: cubic-bezier(0.38, 1.21, 0.22, 1);
+  --effects: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --shadow: 0 1px 9px 1px rgb(0 0 0 / 0.36);
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 450;
+  color: var(--on-surface);
+}
+.window ::selection {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.panel {
+  --sheet: var(--surface);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 4px 0 7px;
+}
+.outline {
+  position: absolute;
+  inset: 0;
+  transition:
+    clip-path var(--time-select) var(--ease-select),
+    background-color 200ms var(--effects);
+}
+.shape {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--on-secondary-container);
+}
+.shape .outline {
+  background: var(--secondary-container);
+}
+.swap {
+  position: relative;
+  animation: swap 350ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+}
+@keyframes swap {
+  from {
+    scale: 0;
+    rotate: -120deg;
+  }
+}
+.input {
+  width: 210px;
+  margin-left: 4px;
+  transition: width 300ms var(--spatial);
+}
+.input::placeholder {
+  color: var(--outline);
+}
+.input:not(:placeholder-shown),
+:where(.panel:has(.results:not(.empty))) .input {
+  width: 380px;
+}
+/* The buttons push it back to what fits. */
+[data-wide] .input {
+  width: calc(var(--width) - 63px);
+}
+.buttons {
+  display: flex;
+  margin-left: auto;
+}
+.buttons button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--on-surface-variant);
+}
+.buttons button:hover .outline {
+  background: var(--surface-highest);
+}
+.buttons .on {
+  color: var(--on-secondary-container);
+}
+.buttons .on .outline,
+.buttons .on:hover .outline {
+  background: var(--secondary-container);
+  animation: turn 12s linear infinite;
+}
+.buttons .symbol {
+  position: relative;
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ripple.ts sets --size and the position. */
+.ripple {
+  position: absolute;
+  z-index: 0;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, currentColor 30%, transparent 50%);
+  opacity: 0.16;
+  pointer-events: none;
+  animation: spread 1200ms cubic-bezier(0, 0, 0, 1);
+  transition: opacity 1200ms cubic-bezier(0, 0, 0, 1);
+}
+.ripple.gone {
+  opacity: 0;
+}
+@keyframes spread {
+  from {
+    scale: 0;
+  }
+}
+
+.results {
+  box-sizing: content-box;
+  width: 0;
+  min-width: 100%;
+  padding: 10px 0;
+  border-top: 1px solid var(--outline-variant);
+  transition:
+    height var(--time-view) var(--ease-view),
+    padding var(--time-view) var(--ease-view);
+}
+.results.empty {
+  padding: 0;
+  border-color: transparent;
+}
+.results::-webkit-scrollbar {
+  width: 0;
+}
+.track {
+  margin: 0 10px;
+}
+/* Up to where the next row of pictures starts. */
+[data-wide] .results:not(.empty) {
+  padding-bottom: 5px;
+}
+
+/* The bar sets the width of the panel. */
+.tabs,
+.foot {
+  width: 0;
+  min-width: 100%;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 12px 10px;
+}
+.tabs button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--on-surface-variant);
+  transition:
+    background-color 200ms var(--effects),
+    border-radius var(--time-select) var(--ease-select);
+}
+.tabs button:hover {
+  background: var(--surface-highest);
+}
+.tabs button.on {
+  border-radius: 10px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.note {
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--outline);
+}
+.swatches {
+  display: flex;
+  margin-left: auto;
+}
+.tabs .swatches button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+  background: none;
+}
+.swatches i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline) 45%, transparent);
+  transition:
+    scale var(--time-select) var(--ease-select),
+    border-radius var(--time-select) var(--ease-select);
+}
+.swatches button:hover i {
+  scale: 1.2;
+}
+.swatches .on i {
+  scale: 1.2;
+  border-radius: 6px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.cell {
+  border-radius: 17px;
+}
+.thumb {
+  position: absolute;
+  inset: 4px;
+  border-radius: 13px;
+  transition: scale var(--time-select) var(--ease-select);
+}
+.cell:not(.on):hover .thumb {
+  scale: 1.02;
+}
+.grid .mark {
+  background: var(--primary);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 14px 4px 20px;
+  font-size: 14px;
+}
+.foot:empty {
+  display: none;
+}
+.name {
+  flex: none;
+  max-width: 40%;
+}
+.name small {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--outline);
+}
+/* Actions that don't fit wrap onto a hidden line. Tab scrolls to them. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 32px;
+  margin-left: auto;
+  overflow: hidden;
+}
+.actions button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+.actions button:hover {
+  background: var(--surface-highest);
+}
+.actions .on {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.actions kbd {
+  margin-left: 7px;
+  color: inherit;
+  opacity: 0.6;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 17px;
+  overflow: hidden;
+  transition: translate calc(var(--time-view) / 2) var(--ease-view);
+}
+.mark {
+  --sheet: var(--primary-container);
+  border-radius: 17px;
+  background: var(--primary-container);
+}
+.on {
+  --sheet: transparent;
+}
+.row.on {
+  color: var(--on-primary-container);
+}
+.row > :not(.ripple) {
+  position: relative;
+}
+.row .clip {
+  width: auto;
+  max-width: 270px;
+  height: 128px;
+  border-radius: 12px;
+}
+.swatch {
+  border-radius: 50%;
+}
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.kind {
+  font-size: 12px;
+  color: var(--outline);
+}
+.on .kind {
+  color: inherit;
+  opacity: 0.75;
+}
+.row:is([data-kind='App'], [data-kind='Command'], [data-kind='Emoji']) .kind {
+  display: none;
+}
+.title b {
+  font-weight: inherit;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.on .title b {
+  color: inherit;
+}
+.title.big {
+  font-size: 19px;
+}
+.verb {
+  flex: none;
+  font-size: 13px;
+}
+.row:not(.on) .verb {
+  display: none;
+}
+.tools {
+  display: flex;
+  margin-right: -4px;
+}
+.tools button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  overflow: hidden;
+  transition:
+    background-color 200ms var(--effects),
+    border-radius var(--time-select) var(--ease-select);
+}
+.tools button:hover,
+.tools .on {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.tools button:active,
+.tools .on {
+  border-radius: 9px;
+}
+.none {
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--outline);
+}
+.page {
+  padding: 0 10px;
+}
+.editor button,
+.editor textarea {
+  border-radius: 17px;
+}
+.editor .end button {
+  height: 34px;
+  padding: 0 16px;
+}
+.editor .end .go {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.overview {
+  --outer: 23px;
+  --inner: 8px;
+  position: relative;
+  isolation: isolate;
+  padding: 10px;
+  border-radius: 33px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: rise 500ms var(--spatial);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 -22px;
+    scale: 0.94;
+  }
+}
+.overview .cell {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-low);
+}
+.overview .cell > img:not(.shot),
+.overview .cell > .symbol {
+  position: relative;
+  filter: drop-shadow(0 1px 4px rgb(0 0 0 / 0.4));
+  transition: scale var(--time-select) var(--ease-select);
+}
+.overview .cell:hover > img:not(.shot) {
+  scale: 1.08;
+}
+.overview .cell:active > img:not(.shot) {
+  scale: 0.92;
+}
+.overview .cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--outline) 22%, transparent);
+  border-radius: inherit;
+  transition: background-color 200ms var(--effects);
+}
+.overview .cell:hover::after {
+  background: color-mix(in srgb, var(--on-surface) 10%, transparent);
+}
+.shot {
+  opacity: 0;
+  transition: opacity 200ms var(--effects);
+}
+.shot.ready {
+  opacity: 1;
+}
+.focus {
+  border: 2px solid var(--secondary);
+  transition: 200ms var(--effects);
+  transition-property: translate, width, height, border-radius;
+}
+
+.toast {
+  max-width: 480px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: var(--inverse-surface);
+  color: var(--inverse-on-surface);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 40px;
+  animation: rise 350ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+}
