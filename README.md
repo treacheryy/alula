@@ -45,7 +45,10 @@ alula.command({
   icon: 'symbol:code',
   run: async () => {
     const { stdout } = await alula.exec('git', ['log', '--format=%h %s', '-20'], 'C:\\code\\site')
-    return stdout.trim().split('\n').map((line) => ({ title: line, run: () => alula.copy(line.split(' ')[0]) }))
+    return stdout.trim().split('\n').map((line) => ({
+      title: line,
+      run: () => alula.copy(line.split(' ')[0]),
+    }))
   },
 })
 ```
