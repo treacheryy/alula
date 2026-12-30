@@ -2,8 +2,6 @@
 
 A launcher for Windows 11 that you set up in code. There is no settings window. You save `config.js` and the launcher changes.
 
-![Typing in config.js recolours the open launcher and changes its style](docs/demo.webp)
-
 Alt+Space opens it. It starts apps, finds files, switches windows, does sums and searches the web. Clipboard history, an emoji picker and a wallpaper picker come as modules, off until you list them.
 
 Everything you see can be moved, restyled, animated differently or taken out. Shortcuts can replace the ones Windows uses, Win+V and the Win key included.
@@ -22,18 +20,14 @@ Press Ctrl+, in the launcher to open `%APPDATA%\Alula` in your editor.
 
 ```js
 export default {
-  style: 'material',
-  look: { place: 'center', theme: 'wallpaper' },
-  modules: ['clipboard', 'emoji'],
+  look: { width: 640, accent: '#c8401f' },
+  modules: ['clipboard'],
+  pins: ['Terminal', 'Notepad'],
 
   hotkeys: {
-    Super: 'search',              // a tap of the Win key
-    'Super+V': 'clipboard',       // in place of the Windows one
-    'Super+Q': 'send:Alt+F4',
+    'Ctrl+Alt+T': 'Terminal',
     'Ctrl+Alt+M': 'type:me@example.com',
   },
-
-  motion: { feel: 'Liquid', moments: { select: { curve: 'spring(420, 20)' } } },
 }
 ```
 
@@ -54,10 +48,6 @@ alula.command({
 ```
 
 `style.css` takes plain CSS, and `plugins` is for more files of either kind. Editors with TypeScript support complete and check all of it. If you save a mistake, you get the file and line, and the last working config stays in use.
-
-![The launcher in eight colour themes](docs/themes.png)
-
-These are the built-in themes: paper, heron, flamingo, goldfinch, ink, kingfisher, lapwing and jay. A theme of your own is four values. `wallpaper` takes the colours from your desktop.
 
 ## Modules
 
@@ -120,7 +110,6 @@ Set `ALULA_HOME` to another folder to test next to an installed copy.
 - Emoji art from [Twemoji](https://github.com/jdecked/twemoji) 17, CC BY 4.0
 - Geologica and Google Sans Flex, SIL OFL 1.1, and Material Symbols, Apache 2.0
 - Material 3 shape outlines from [rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs), Apache 2.0
-- The material style follows the launcher in [end-4's Hyprland dotfiles](https://github.com/end-4/dots-hyprland). None of its code is used here.
 
 The alula is the small feather on a bird's thumb that it lifts to take off.
 
