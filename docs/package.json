@@ -1,0 +1,14 @@
+{
+  "name": "alula-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "try": "npm --prefix .. run try",
+    "dev": "npm run try && vitepress dev",
+    "build": "npm run try && vitepress build"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geologica": "^6.0.1",
+    "vitepress": "^1.6.4"
+  }
+}

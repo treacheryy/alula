@@ -1,0 +1,4 @@
+{
+  "extends": "../../src-tauri/starter/jsconfig.json",
+  "include": ["../../src-tauri/starter/alula.d.ts", "*/config.js", "*/plugins/*.js"]
+}

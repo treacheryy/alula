@@ -3,3 +3,6 @@ dist
 public/twemoji
 src-tauri/target
 src-tauri/gen
+docs/public/try
+docs/.vitepress/cache
+docs/.vitepress/dist

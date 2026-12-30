@@ -1,0 +1,13 @@
+/* Parts have their name as their class. */
+.kind {
+  font-size: 12px;
+}
+
+.row.on .title {
+  font-weight: 600;
+}
+
+/* Try these.
+.panel { border-width: 3px; }
+.mark { background: #e4572e; }
+*/
