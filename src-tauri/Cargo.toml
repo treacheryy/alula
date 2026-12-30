@@ -1,6 +1,6 @@
 [package]
 name = "alula"
-version = "0.2.0"
+version = "0.1.0"
 description = "Launcher for Windows, set up in code"
 license = "MIT"
 publish = false
