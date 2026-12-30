@@ -136,51 +136,54 @@ export function play(el: Element, motion: Motion, name: MomentName, index = 0): 
 }
 
 type Rect = { x: number; y: number; w: number; h: number }
+/** How far an element had to go, since when, and at what pace. */
+type Move = { by: Rect; at: number; ms: number; ease: (p: number) => number }
 
-/**
- * Where the highlight is at `p` on its way between two rows. The front edge leads, the back edge catches up.
- * It never gets longer than one and a half rows, or a long way would cover the whole list.
- */
-export function glide(from: Rect, to: Rect, ease: (p: number) => number, lag: number) {
-  const edge = (a: number, b: number, p: number, first: boolean) => {
-    const t = ease(clamp((first ? p : p - lag) / (1 - lag), 0, 1))
-    // Overshoot gets huge over long distances.
-    return a + (b - a) * Math.min(t, 1) + clamp((b - a) * Math.max(0, t - 1), -7, 7)
-  }
-  const axis = (a: number, long: number, b: number, wide: number, p: number) => {
-    const forward = b + wide > a + long || b > a
-    const [start, end] = [edge(a, b, p, !forward), edge(a + long, b + wide, p, forward)]
-    const size = clamp(end - start, 2, Math.max(long, wide * 1.5))
-    return [forward ? end - size : start, size]
-  }
-  return (p: number): Rect => {
-    const [x, w] = axis(from.x, from.w, to.x, to.w, p)
-    const [y, h] = axis(from.y, from.h, to.y, to.h, p)
-    return { x, y, w, h }
-  }
+const going = new WeakMap<HTMLElement, { moves: Move[]; run: Animation }>()
+
+/** What is left of all moves at `now`. They add up, so a new one keeps the speed of the last. */
+export function left(moves: Move[], now: number): Rect {
+  const sum = (side: keyof Rect) =>
+    moves.reduce((all, { by, at, ms, ease }) => {
+      const t = ease(clamp((now - at) / ms, 0, 1))
+      // Overshoot gets huge over long distances.
+      return all + by[side] * (1 - Math.min(t, 1)) - clamp(by[side] * Math.max(0, t - 1), -7, 7)
+    }, 0)
+  return { x: sum('x'), y: sum('y'), w: sum('w'), h: sum('h') }
+}
+
+export function halt(el: HTMLElement) {
+  going.get(el)?.run.cancel()
+  going.delete(el)
+}
+
+/** Brings an element to `to` from `by` away. */
+export function approach(el: HTMLElement, to: Rect, by: Rect, motion: Motion, { duration, curve } = motion.moments.select) {
+  const now = Number(document.timeline.currentTime)
+  const moves = (going.get(el)?.moves ?? []).filter((m) => now < m.at + m.ms)
+  halt(el)
+  if (still(motion) || !duration) return
+  if (by.x || by.y || by.w || by.h) moves.push({ by, at: now, ms: duration / motion.speed, ease: sampler(curve) })
+  if (!moves.length) return
+  const ms = Math.max(...moves.map((m) => m.at + m.ms)) - now
+  const steps = clamp(Math.round(ms / 10), 8, 60)
+  // The compositor can only run it without a size.
+  const sized = moves.some((m) => m.by.w || m.by.h)
+  const frames = Array.from({ length: steps + 1 }, (_, i) => {
+    const { x, y, w, h } = left(moves, now + (i / steps) * ms)
+    return { translate: `${to.x + x}px ${to.y + y}px`, ...(sized && { width: `${to.w + w}px`, height: `${to.h + h}px` }) }
+  })
+  const run = el.animate(frames, { id: 'slide', duration: ms })
+  run.startTime = now
+  going.set(el, { moves, run })
 }
 
 /** Moves the highlight. With `along` it rides on a row that moves by itself. */
-export function slide(el: HTMLElement, to: Rect, motion: Motion, along = false) {
-  const now = getComputedStyle(el)
-  const [x = 0, y = 0] = now.translate.split(' ').map((n) => parseFloat(n) || 0)
-  const from: Rect = along ? { ...to, y } : { x, y, w: parseFloat(now.width), h: parseFloat(now.height) }
+export function slide(el: HTMLElement, from: Rect, to: Rect, motion: Motion, along = false) {
+  const { select, view } = motion.moments
+  const by = { x: from.x - to.x, y: from.y - to.y, w: from.w - to.w, h: from.h - to.h }
+  approach(el, to, along ? { ...by, x: 0, w: 0, h: 0 } : by, motion, along ? view : select)
   place(el, to)
-  const m = motion.moments[along ? 'view' : 'select']
-  const far = Math.abs(to.x - from.x) + Math.abs(to.y - y) + Math.abs(to.w - from.w) + Math.abs(to.h - from.h)
-  if (far < 1) return
-  const running = el.getAnimations().filter((a) => a.id === 'slide')
-  running.forEach((a) => a.cancel())
-  if (still(motion) || !m.duration) return
-  // Still moving means an arrow key is held. It has to keep up with the key repeat.
-  const hurry = !along && running.length > 0
-  const at = glide(from, to, sampler(m.curve), along || hurry ? 0 : 0.24)
-  const steps = clamp(Math.round(m.duration / 10), 8, 60)
-  const frames = Array.from({ length: steps + 1 }, (_, i) => {
-    const { x, y, w, h } = at(i / steps)
-    return { translate: `${x}px ${y}px`, width: `${w}px`, height: `${h}px` }
-  })
-  el.animate(frames, { id: 'slide', duration: m.duration / motion.speed / (hurry ? 3 : 1) })
 }
 
 export function place(el: HTMLElement, { x, y, w, h }: Rect) {

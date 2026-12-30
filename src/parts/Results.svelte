@@ -1,14 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { arrange, type Arranged } from '../lib/arrange.ts'
+  import { arrange, type Arranged, type Box } from '../lib/arrange.ts'
+  import { clamp } from '../lib/curve.ts'
   import { host } from '../lib/host.svelte.ts'
-  import { place, play, slide } from '../lib/motion.ts'
+  import { approach, halt, place, play, slide } from '../lib/motion.ts'
   import { session } from '../lib/session.svelte.ts'
   import { cfg } from '../lib/settings.svelte.ts'
   import type { Page } from '../lib/types.ts'
   import Group from './Group.svelte'
 
   let box = $state<HTMLElement>()
+  let track = $state<HTMLElement>()
   let width = $state(0)
   let view = $state(0)
   let scroll = $state(0)
@@ -51,12 +53,22 @@
     }
   })
 
+  let seen: Box[] = []
+  let byMouse = false
   $effect(() => {
     const at = found.boxes[session.index]
+    const same = seen === found.boxes
+    seen = found.boxes
+    // A row cut off at the edge must not jump away from the mouse.
+    if (byMouse) return void (byMouse = false)
     if (!at || !box) return
+    const before = box.scrollTop
     const top = at.y === found.boxes[0].y ? 0 : at.y - (found.labels.some((l) => l.y === at.y - sizes.label) ? sizes.label : 0)
-    if (top < box.scrollTop) box.scrollTop = top
-    else if (at.y + at.h > box.scrollTop + height) box.scrollTop = at.y + at.h - height
+    if (top < before) box.scrollTop = top
+    else if (at.y + at.h > before + height) box.scrollTop = at.y + at.h - height
+    const by = box.scrollTop - before
+    // 300 is as far as rows are drawn beyond the edge.
+    if (by && same && track) approach(track, { x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: clamp(by, -300, 300), w: 0, h: 0 }, untrack(() => cfg.now.motion))
   })
 
   let fresh = true
@@ -99,16 +111,16 @@
     return () => clearTimeout(end)
   })
 
-  let kept: Arranged['boxes'][number] | undefined
+  let kept: Box | undefined
   const chosen = $derived(found.boxes.length ? (kept = found.boxes[session.index]) : drawn.boxes.length ? kept : undefined)
   const mark = (el: HTMLElement) => {
-    let on = ''
+    let last: Box
     let list = 0
     $effect(() => {
       if (!chosen) return
       const to = chosen
-      untrack(() => (list === since ? slide(el, to, cfg.now.motion, on === to.item.id) : (place(el, to), enter(el))))
-      on = to.item.id
+      untrack(() => (list === since ? slide(el, last, to, cfg.now.motion, last.item.id === to.item.id) : (halt(el), place(el, to), enter(el))))
+      last = to
       list = since
     })
   }
@@ -136,7 +148,7 @@
   {#if page}
     {#key page}<div class="page" {@attach custom(page)}></div>{/key}
   {:else}
-    <div class={['track', { busy }]} bind:clientWidth={width} style:height="{drawn.height}px" inert={!active}>
+    <div class={['track', { busy }]} bind:this={track} bind:clientWidth={width} style:height="{drawn.height}px" inert={!active}>
       {#each near(drawn.labels) as l (l.text + l.y)}
         <div class="label" style:top="{l.y}px" style:height="{sizes.label}px">{l.text}</div>
       {/each}
@@ -162,7 +174,11 @@
           style:height="{b.h}px"
           style:z-index={2 * (drawn.boxes.length - b.i)}
           {@attach enter}
-          onpointermove={(e) => hovers && !on && (e.movementX || e.movementY) && session.select(b.i)}
+          onpointermove={(e) => {
+            if (!hovers || on || !(e.movementX || e.movementY)) return
+            byMouse = true
+            session.select(b.i)
+          }}
           onclick={() => {
             session.select(b.i)
             void session.run(b.item, b.item.actions[0])

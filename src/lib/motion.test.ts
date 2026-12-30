@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { bez, fromCss, isCurve, sampler, settle, spring, toCss } from './curve.ts'
 import { drop, stage } from './liquid.ts'
-import { bake, BOUNCE, CURVES, defaultMotion, glide, repairMotion, toCurve } from './motion.ts'
+import { bake, BOUNCE, CURVES, defaultMotion, left, repairMotion, toCurve } from './motion.ts'
 
 test('every curve starts at 0 and ends at 1', () => {
   for (const [name, curve] of Object.entries(CURVES)) {
@@ -84,14 +84,21 @@ test('every liquid frame has the same points, and the last one is the whole pane
   expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round)).toEqual([0, 520, 0, 400])
 })
 
-test('the highlight stays short on a long way, in both directions', () => {
-  const row = (i: number) => ({ x: 0, y: i * 49, w: 500, h: 47 })
-  for (const [a, b] of [[0, 12], [12, 0], [3, 4], [4, 3]]) {
-    const at = glide(row(a), row(b), sampler(bez(0.42, 1.67, 0.21, 0.9)), 0.24)
-    const way = Array.from({ length: 101 }, (_, i) => at(i / 100))
-    expect(Math.max(...way.map((r) => r.h))).toBeLessThanOrEqual(47 * 1.5)
-    expect(way[0].y).toBeCloseTo(row(a).y)
-    expect(way[100].y).toBeCloseTo(row(b).y, 3)
-    expect(way[100].h).toBeCloseTo(47, 3)
-  }
+test('the highlight keeps its speed when it is sent on halfway', () => {
+  const ease = sampler(bez(0.2, 0, 0, 1))
+  const first = { by: { x: 0, y: -49, w: 0, h: 0 }, at: 0, ms: 200, ease }
+  const second = { ...first, at: 60 }
+  // The first row is at 49, the second at 98.
+  const y = (t: number) => (t < 60 ? 49 + left([first], t).y : 98 + left([first, second], t).y)
+  const speed = (t: number) => y(t + 1) - y(t)
+  expect(y(0)).toBeCloseTo(0)
+  expect(Math.abs(speed(59) - speed(58))).toBeLessThan(0.1)
+  expect(Math.abs(speed(60) - speed(58))).toBeLessThan(0.1)
+  expect(y(260)).toBeCloseTo(98)
+})
+
+test('overshoot stays small on a long way', () => {
+  const ease = sampler(bez(0.42, 1.67, 0.21, 0.9))
+  const far = [{ by: { x: 0, y: -900, w: 0, h: 0 }, at: 0, ms: 200, ease }]
+  expect(Math.max(...Array.from({ length: 200 }, (_, t) => left(far, t).y))).toBeCloseTo(7)
 })
